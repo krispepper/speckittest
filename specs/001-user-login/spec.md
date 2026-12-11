@@ -6,13 +6,13 @@
 
 **Status**: Draft
 
-**Input**: User description: "My first feature is the ability to Login. Story: As a student intending to join a project or as a project lead looking to manage a project I want to log in to allow my data to persist so that I can effectively develop a product. Acceptance Criteria: Once I am logged in, my roles can be seen. If I more than one role, all roles can be seen. I cannot be logged in without a role."
+**Input**: User description: "My first feature is the ability to Login. Story: As a developer intending to join a project, a project lead looking to manage a project, or an administrator overseeing the system I want to log in to allow my data to persist so that I can effectively develop a product. Acceptance Criteria: Once I am logged in, my roles can be seen. If I have more than one role, all roles can be seen. I cannot be logged in without a role. Roles are developer (dev), project lead (lead), and administrator (admin)."
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Sign In with Persistent Identity (Priority: P1)
 
-As a student intending to join a project or as a project lead looking to manage a project, I want to log in using my Google account so that my identity, roles, and project data persist across sessions.
+As a developer (`dev`) intending to join a project, a project lead (`lead`) looking to manage a project, or an administrator (`admin`) overseeing the platform, I want to log in using my Google account so that my identity, roles, and project data persist across sessions.
 
 **Why this priority**: Logging in is the foundational entry point for all authenticated workflows and data persistence in the application.
 
@@ -29,14 +29,14 @@ As a student intending to join a project or as a project lead looking to manage 
 
 As a logged-in user, I want to see my assigned role(s)—and all of them if I have more than one—so that I can confirm the capacities in which I am participating.
 
-**Why this priority**: Role visibility is explicitly required by the feature acceptance criteria and lets multi-role users (e.g., both Student and Project Lead) verify all active roles immediately upon sign-in.
+**Why this priority**: Role visibility is explicitly required by the feature acceptance criteria and lets multi-role users (e.g., holding combinations of Developer, Project Lead, and Administrator) verify all active roles immediately upon sign-in.
 
 **Independent Test**: Can be tested by logging in with (a) an account assigned one role and (b) an account assigned multiple roles, and verifying that every assigned role is visibly displayed in the UI after login.
 
 **Acceptance Scenarios**:
 
-1. **Given** a logged-in user with a single assigned role (such as Student or Project Lead), **When** the post-login view loads, **Then** that role is clearly visible to the user.
-2. **Given** a logged-in user with multiple assigned roles (such as both Student and Project Lead), **When** the post-login view loads, **Then** all assigned roles are displayed simultaneously without omitting any role.
+1. **Given** a logged-in user with a single assigned role (such as `Developer (dev)`, `Project Lead (lead)`, or `Administrator (admin)`), **When** the post-login view loads, **Then** that role is clearly visible to the user.
+2. **Given** a logged-in user with multiple assigned roles (such as both `Developer (dev)` and `Project Lead (lead)`, or all three roles including `Administrator (admin)`), **When** the post-login view loads, **Then** all assigned roles are displayed simultaneously without omitting any role.
 
 ---
 
@@ -50,7 +50,7 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 
 **Acceptance Scenarios**:
 
-1. **Given** a first-time user with a valid Google (Gmail) account and no pre-assigned roles, **When** they complete external identity verification, **Then** the system automatically assigns the default `Student` role to their account before establishing the logged-in session (and if role assignment fails, login is aborted so no session is ever created without a role).
+1. **Given** a first-time user with a valid Google (Gmail) account and no pre-assigned roles, **When** they complete external identity verification, **Then** the system automatically assigns the default `Developer` (`dev`) role to their account before establishing the logged-in session (and if role assignment fails, login is aborted so no session is ever created without a role).
 2. **Given** a user whose account has zero roles (for example, if all roles were removed/revoked or role provisioning fails), **When** they attempt to log in without valid role assignment or refresh an active session, **Then** they are denied/logged out and cannot access authenticated views without a role.
 
 ---
@@ -70,16 +70,16 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 - **FR-001**: System MUST allow users to log in using their Google (Gmail) account without collecting or storing user passwords.
 - **FR-002**: System MUST persist user identity records and role associations across sessions so returning users retain their data.
 - **FR-003**: System MUST enforce that no user can enter or remain in an authenticated logged-in session without at least one assigned role.
-- **FR-004**: System MUST automatically assign the default **Student** role on first login for a new Google account that has no pre-assigned roles; additional roles such as **Project Lead** MUST be granted separately, and if default role assignment fails, login MUST fail without creating a session.
-- **FR-005**: System MUST support the **Student** and **Project Lead** roles and allow a single user to hold one or multiple roles simultaneously.
+- **FR-004**: System MUST automatically assign the default **Developer** (`dev`) role on first login for a new Google account that has no pre-assigned roles; additional roles such as **Project Lead** (`lead`) and **Administrator** (`admin`) MUST be granted separately, and if default role assignment fails, login MUST fail without creating a session.
+- **FR-005**: System MUST support the **Developer** (`dev`), **Project Lead** (`lead`), and **Administrator** (`admin`) roles and allow a single user to hold one or multiple roles simultaneously.
 - **FR-006**: System MUST display all assigned roles for the authenticated user upon login and keep them visible during the session; when a user has multiple roles, every assigned role MUST be shown.
 - **FR-007**: System MUST allow an authenticated user to log out, terminating their active session while preserving their persisted user and role data.
 - **FR-008**: System MUST provide clear, user-friendly feedback when login fails, is cancelled, or cannot proceed due to missing roles.
 
 ### Key Entities *(include if feature involves data)*
 
-- **User**: Represents an individual participant (student or project lead) identified by their verified Google account identity (email and display name) and associated with one or more roles.
-- **Role**: Represents a user capacity within the product (initially `Student` and `Project Lead`); every active logged-in user must hold at least one role.
+- **User**: Represents an individual participant (developer, project lead, or administrator) identified by their verified Google account identity (email and display name) and associated with one or more roles.
+- **Role**: Represents a user capacity within the product (`Developer` / `dev`, `Project Lead` / `lead`, and `Administrator` / `admin`); every active logged-in user must hold at least one role.
 
 ## Success Criteria *(mandatory)*
 
@@ -93,6 +93,6 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 ## Assumptions
 
 - Users sign in with a Google (Gmail) account rather than a local username and password, consistent with the project constitution.
-- The initial role set consists of `Student` and `Project Lead`; first-time users automatically receive `Student` on initial login, while `Project Lead` is granted separately (administrative/project assignment mechanisms and role-specific permissions will be defined in subsequent specifications).
+- The initial role set consists of `Developer` (`dev`), `Project Lead` (`lead`), and `Administrator` (`admin`); first-time users automatically receive `Developer` (`dev`) on initial login, while `Project Lead` (`lead`) and `Administrator` (`admin`) are granted separately (role-assignment workflows and role-specific permissions will be defined in subsequent specifications).
 - Users access the application via a standard web browser with active internet connectivity and session cookie support.
 - Sessions remain active across page reloads until the user logs out or an industry-standard session expiration period elapses.

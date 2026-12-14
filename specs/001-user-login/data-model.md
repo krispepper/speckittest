@@ -12,7 +12,7 @@ use SQLite with the same schema (see research R6 and R9).
 | `id` | integer | PK, autoincrement | Internal ID stored in the session |
 | `google_sub` | varchar(255) | NOT NULL, UNIQUE | Permanent Google account ID (OIDC `sub`). **The identity key** (FR-002) |
 | `email` | varchar(320) | NOT NULL, UNIQUE | Always stored in lowercase (R6). Updated at each login |
-| `display_name` | varchar(255) | NOT NULL | From the Google `name` claim; falls back to the part of the email before `@`. Updated at each login |
+| `display_name` | varchar(255) | NOT NULL | From the Google `name` claim; falls back to the part of the email before `@`. Values longer than 255 characters are cut to 255. Updated at each login |
 | `created_at` | timestamptz | NOT NULL, default now() | First login |
 | `last_login_at` | timestamptz | NOT NULL | Set at each successful login |
 

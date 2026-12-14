@@ -34,11 +34,12 @@ every open item in the plan's Technical Context.
 
 ## R3. Session storage and the fixed 7-day lifetime
 
-- **Decision**: Flask's default signed-cookie session (/, signed with `SECRET_KEY`).
-  Settings: `SESSION_PERMANENT=True`, `PERMANENT_SESSION_LIFETIME=7 days`,
+- **Decision**: Flask's default signed-cookie session (itsdangerous, signed with `SECRET_KEY`).
+  Settings: `PERMANENT_SESSION_LIFETIME=7 days`,
   `SESSION_REFRESH_EACH_REQUEST=False`, `SESSION_COOKIE_SECURE=True`, `SESSION_COOKIE_HTTPONLY=True`,
   `SESSION_COOKIE_SAMESITE="Lax"`. The session holds `user_id`, `roles` (the list cached at login),
-  `display_name`, and `login_at` (UTC epoch seconds). A guard checks `login_at + 7 days > now` on
+  `display_name`, and `login_at` (UTC epoch seconds). `session.permanent = True` is set in code at login (plain Flask has
+  no `SESSION_PERMANENT` setting; that belongs to Flask-Session). A guard checks `login_at + 7 days > now` on
   every protected request, so the lifetime is fixed even if the cookie is re-issued.
 - **Rationale**: A cookie session is fully stateless, which suits Vercel serverless (Principle II),
   and is built into Flask. Checking `login_at` on the server makes "fixed, not extended by activity"
@@ -121,7 +122,10 @@ every open item in the plan's Technical Context.
 ## R9. Testing strategy and coverage gate
 
 - **Decision**: `pytest` + `pytest-cov`, with `--cov-fail-under=75` set in `pyproject.toml`.
-  - **Unit tests** use an in-memory SQLite database and mock the Authlib client
+  - **Unit tests** use an in-memory SQLite database whose schema is built by running the Alembic
+    migrations (never `db.create_all()`), with SQLite foreign keys turned on
+    (`PRAGMA foreign_keys=ON`). A drift check compares the migrated schema against the models.
+    They mock the Authlib client
     (`authorize_redirect` / `authorize_access_token`) to return controlled ID-token claims. Nothing
     calls Google.
   - **Integration tests** (marked `@pytest.mark.integration`, optional locally) run migrations

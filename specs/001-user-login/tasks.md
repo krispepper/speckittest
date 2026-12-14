@@ -46,7 +46,7 @@ roles to view.
 
 **⚠️ CRITICAL**: No user-story work can begin until this phase is complete
 
-- [ ] T008 Implement `app/config.py`: read the variables in `contracts/environment.md`; raise a `ConfigError` naming any missing required variable; set the session cookie settings from research R3 (`SESSION_PERMANENT`, `PERMANENT_SESSION_LIFETIME=timedelta(days=7)`, `SESSION_REFRESH_EACH_REQUEST=False`, `SESSION_COOKIE_SECURE` (default true), `SESSION_COOKIE_HTTPONLY`, `SESSION_COOKIE_SAMESITE="Lax"`); set `SQLALCHEMY_ENGINE_OPTIONS` to `poolclass=NullPool` and `connect_args={"prepare_threshold": None}` for Postgres URLs (research R4); provide a `TestConfig` (SQLite in memory, dummy secrets, `WTF_CSRF_ENABLED=False` by default, `SESSION_COOKIE_SECURE=False`)
+- [ ] T008 Implement `app/config.py`: read the variables in `contracts/environment.md`; raise a `ConfigError` naming any missing required variable; set the session cookie settings from research R3 (`PERMANENT_SESSION_LIFETIME=timedelta(days=7)`, `SESSION_REFRESH_EACH_REQUEST=False`, `SESSION_COOKIE_SECURE` (default true), `SESSION_COOKIE_HTTPONLY`, `SESSION_COOKIE_SAMESITE="Lax"`); set `SQLALCHEMY_ENGINE_OPTIONS` to `poolclass=NullPool` and `connect_args={"prepare_threshold": None}` for Postgres URLs (research R4); provide a `TestConfig` (SQLite in memory, dummy secrets, `WTF_CSRF_ENABLED=False` by default, `SESSION_COOKIE_SECURE=False`)
 - [ ] T009 [P] Create `app/extensions.py` with module-level `db = SQLAlchemy()`, `migrate = Migrate()`, `oauth = OAuth()`, `csrf = CSRFProtect()`
 - [ ] T010 [P] Create `app/messages.py`, a catalogue mapping each flash key in `contracts/http-routes.md` (`session_expired`, `login_cancelled`, `login_failed`, `email_unverified`, `no_role`, `logged_out`, `grant_invalid_email`, `grant_unknown_user`, `grant_already_has_role`, `grant_success`, `grant_failed`) to user-facing text and a flash category, plus a `flash_message(key)` helper
 - [ ] T011 [P] Implement `app/models/role.py`: the `Role` enum with values and display labels from data-model.md **Role**; and the `RoleAssignment` model for data-model.md `RoleAssignment.user_id`, `RoleAssignment.role`, `RoleAssignment.granted_via`, `RoleAssignment.granted_by_user_id` and `RoleAssignment.granted_at`, including the composite primary key, both `CHECK` constraints on `role`/`granted_via`, and the "`granted_by_user_id` set if and only if `granted_via='granted'`" `CHECK`
@@ -54,15 +54,16 @@ roles to view.
 - [ ] T013 Create the three Blueprint objects in `app/auth/__init__.py` (`auth`), `app/dashboard/__init__.py` (`dashboard`) and `app/roles/__init__.py` (`roles`, `url_prefix="/roles"`), each importing its own `routes` module (empty for now: `app/auth/routes.py`, `app/dashboard/routes.py`, `app/roles/routes.py`)
 - [ ] T014 Implement `create_app(config_object=None)` in `app/__init__.py`: load config (T008), initialise the extensions (T009), register the Google client on `oauth` with `server_metadata_url` set to Google's OIDC discovery URL and `client_kwargs={"scope": "openid email profile"}` (research R2), register the three Blueprints (T013), register handlers for 400 (including `CSRFError`), 403, 404 and 500 that render `errors/<code>.html` and log 500s, and configure `logging` to stdout at `LOG_LEVEL`
 - [ ] T015 [P] Create `app/templates/base.html` (shows flashed messages, content block, minimal accessible markup) and `app/templates/errors/{400,403,404,500}.html` with friendly text and a link to `/`, as in contracts/http-routes.md "Errors"
-- [ ] T016 Initialise Flask-Migrate (`flask --app app db init`) and write the first migration `migrations/versions/0001_create_users_and_role_assignments.py`, creating the `users` and `role_assignments` tables exactly as in data-model.md (every `User.*` and `RoleAssignment.*` field, the unique constraints, foreign keys with ON DELETE behaviour, and CHECK constraints); check that `upgrade` and `downgrade` both run against SQLite
+- [ ] T016 Initialise Flask-Migrate (`flask --app app db init`) and write the first migration `migrations/versions/0001_create_users_and_role_assignments.py`, creating the `users` and `role_assignments` tables exactly as in data-model.md (every `User.*` and `RoleAssignment.*` field, the unique constraints, foreign keys with ON DELETE behaviour, and CHECK constraints); check that `upgrade` and `downgrade` both run against SQLite. This migration is the **only** source of the test schema (see T019), so it must match the models exactly
 - [ ] T017 Implement `app/services/session_service.py` using the session keys in data-model.md "Session data": `start_session(user, roles, now)` (clears the session first, stores roles sorted and de-duplicated, sets `session.permanent = True`); `validate_session(now) -> SessionStatus` (`VALID`, `ANONYMOUS`, `EXPIRED` when `now >= login_at + 7 days`, `INVALID` when keys are missing or `roles` is empty); `end_session()`; `current_roles()`
-- [ ] T018 Implement `app/auth/guards.py`: a `login_required` decorator that calls `validate_session` and, on `EXPIRED`, clears the session, flashes `session_expired` and redirects to `auth.login`; on `INVALID` it clears and redirects; on `ANONYMOUS` it redirects. Also a `role_required(role)` decorator (used after `login_required`) that aborts with 403 when `role` is not in `current_roles()`
-- [ ] T019 Create `tests/conftest.py` with fixtures: `app` (`create_app(TestConfig)` + `db.create_all()`/`drop_all()`), `client`, `db_session`, a `fake_google` fixture that patches `oauth.google.authorize_redirect` and `oauth.google.authorize_access_token` to return configurable `userinfo` claims (`sub`, `email`, `email_verified`, `name`) or raise, `make_user(email, roles, sub=...)`, `login_as(client, user, login_at=...)` (sets the session through `session_transaction`), and `csrf_app` (CSRF turned on)
+- [ ] T018 Implement `app/guards.py` (outside every Blueprint package; imports only `app.services.session_service` and `app.models.role.Role`, never a Blueprint): a `login_required` decorator that calls `validate_session` and, on `EXPIRED`, clears the session, flashes `session_expired` and redirects to `auth.login`; on `INVALID` it clears and redirects; on `ANONYMOUS` it redirects. Also a `role_required(role)` decorator (used after `login_required`) that aborts with 403 when `role` is not in `current_roles()`
+- [ ] T019 Create `tests/conftest.py` with fixtures: `app` (`create_app(TestConfig)`, then build the schema with `flask_migrate.upgrade()` inside the app context and tear it down with `flask_migrate.downgrade(revision="base")`; **never** `db.create_all()`, so unit tests always run against the real migration; in-memory SQLite relies on Flask-SQLAlchemy's single shared connection (`StaticPool`) so the migrated schema stays visible to the tests; register a SQLAlchemy `connect` event listener that runs `PRAGMA foreign_keys=ON` for SQLite connections so `ON DELETE` rules are enforced), `client`, `db_session`, a `fake_google` fixture that patches `oauth.google.authorize_redirect` and `oauth.google.authorize_access_token` to return configurable `userinfo` claims (`sub`, `email`, `email_verified`, `name`) or raise, `make_user(email, roles, sub=...)`, `login_as(client, user, login_at=...)` (sets the session through `session_transaction`), and `csrf_app` (CSRF turned on)
 - [ ] T020 [P] Write `tests/unit/test_config.py`: a missing `SECRET_KEY`/`DATABASE_URL`/`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` raises `ConfigError` naming the variable; `PROJECT_LEAD_EMAILS` defaults to empty; `SESSION_COOKIE_SECURE` defaults to true; a Postgres URL gets the `NullPool` and `prepare_threshold` options
-- [ ] T021 [P] Write `tests/unit/test_models.py`: inserting a duplicate `(user_id, role)` fails; an invalid `role` or `granted_via` value fails the CHECK; `granted_via='granted'` without `granted_by_user_id` fails, and the reverse also fails; a duplicate `users.email` or `users.google_sub` fails
+- [ ] T021 [P] Write `tests/unit/test_models.py`: inserting a duplicate `(user_id, role)` fails; an invalid `role` or `granted_via` value fails the CHECK; `granted_via='granted'` without `granted_by_user_id` fails, and the reverse also fails; a duplicate `users.email` or `users.google_sub` fails; deleting a user deletes their `role_assignments` (ON DELETE CASCADE) and sets `granted_by_user_id` to NULL on assignments they granted (ON DELETE SET NULL), as in data-model.md `RoleAssignment.user_id` and `RoleAssignment.granted_by_user_id`; a **drift check** using Alembic's `compare_metadata(MigrationContext.configure(connection), db.metadata)` on the migrated database returns no differences
 - [ ] T022 [P] Write `tests/unit/test_session_service.py` using freezegun: `start_session` stores sorted, de-duplicated roles; `validate_session` returns `VALID` just before 7 days, `EXPIRED` at exactly 7 days, `INVALID` for empty roles or a missing `login_at`, and `ANONYMOUS` for an empty session; `end_session` clears all keys
+- [ ] T023 [P] Write `tests/unit/test_architecture.py` to enforce Constitution Principle I's MVC boundaries, as Principle IV requires. It parses Python files with the standard-library `ast` module (no imports of the code under test) and fails when: (a) any `app/*/routes.py` imports `sqlalchemy`, `flask_sqlalchemy`, `app.extensions.db`, or anything from `app.models` other than the `Role` enum, or contains `db.session` or `.query` calls (controllers must call services instead); (b) a Blueprint package (`app/auth`, `app/dashboard`, `app/roles`) imports another Blueprint package; (c) `app/guards.py` imports any Blueprint package; (d) any module in `app/services/` or `app/models/` imports a Blueprint package or uses `render_template`, `redirect` or `request` (services stay free of HTTP handling; `flask.session` is allowed in `session_service.py`); (e) any module in `app/models/` imports `app/services/`. Each check reports the file and line that broke the rule. Until the routes exist the tests pass trivially; they then run on every `pytest`
 
-**Checkpoint**: `pytest` runs and the foundational tests pass. The app starts, and the database schema migrates.
+**Checkpoint**: `pytest` runs and the foundational tests pass, including the MVC boundary checks (T023). The app starts, and the database schema migrates.
 
 ---
 
@@ -79,16 +80,16 @@ email is updated, a Student assignment exists, and the session holds `user_id`, 
 
 ### Tests for User Story 1 ⚠️ (write first; they must fail)
 
-- [ ] T023 [P] [US1] Write `tests/unit/test_auth_service.py` (US1 cases): a new verified user is created with the lowercased email, `display_name` from `name` (falling back to the part before `@` when `name` is missing) and a single `student` assignment with `granted_via='default'`; a returning user with the same `sub` keeps the same row, with `email`, `display_name` and `last_login_at` updated (spec edge case "Google account email changed"); an incoming email held by a different `sub` returns `EMAIL_CONFLICT` and changes nothing; `email_verified` false or missing returns `EMAIL_UNVERIFIED`
-- [ ] T024 [P] [US1] Write `tests/unit/test_auth_routes.py` (US1 cases) covering every `/login`, `/login/google`, `/auth/callback` and `/logout` row in `contracts/http-routes.md` except `no_role` and database errors (those belong to US3): the login page renders; a logged-in visit to `/login` redirects to `/`; `/login/google` redirects through the mocked `authorize_redirect`; a successful callback sets all four session keys and redirects to `/`; `error=access_denied` gives `login_cancelled`; a token-exchange exception gives `login_failed`; an unverified email gives `email_unverified`; `POST /logout` clears the session, flashes `logged_out` and leaves the DB rows in place; `POST /logout` without a CSRF token (using `csrf_app`) returns 400
-- [ ] T025 [P] [US1] Write `tests/unit/test_dashboard_routes.py` (US1 cases): an anonymous `GET /` redirects to `/login`; a logged-in `GET /` returns 200 and shows the display name and a logout form; a session with `login_at` 7 days old redirects to `/login` with the `session_expired` flash
+- [ ] T024 [P] [US1] Write `tests/unit/test_auth_service.py` (US1 cases): a new verified user is created with the lowercased email, `display_name` from `name` (falling back to the part before `@` when `name` is missing) and a single `student` assignment with `granted_via='default'`; a returning user with the same `sub` keeps the same row, with `email`, `display_name` and `last_login_at` updated (spec edge case "Google account email changed"); an incoming email held by a different `sub` returns `EMAIL_CONFLICT` and changes nothing; `email_verified` false or missing returns `EMAIL_UNVERIFIED`
+- [ ] T025 [P] [US1] Write `tests/unit/test_auth_routes.py` (US1 cases) covering every `/login`, `/login/google`, `/auth/callback` and `/logout` row in `contracts/http-routes.md` except `no_role` and database errors (those belong to US3): the login page renders; a logged-in visit to `/login` redirects to `/`; `/login/google` redirects through the mocked `authorize_redirect`; a successful callback sets all four session keys and redirects to `/`; `error=access_denied` gives `login_cancelled`; a token-exchange exception gives `login_failed`; an unverified email gives `email_unverified`; `POST /logout` clears the session, flashes `logged_out` and leaves the DB rows in place; `POST /logout` without a CSRF token (using `csrf_app`) returns 400
+- [ ] T026 [P] [US1] Write `tests/unit/test_dashboard_routes.py` (US1 cases): an anonymous `GET /` redirects to `/login`; a logged-in `GET /` returns 200 and shows the display name and a logout form; a session with `login_at` 7 days old redirects to `/login` with the `session_expired` flash
 
 ### Implementation for User Story 1
 
-- [ ] T026 [P] [US1] Create `app/templates/auth/login.html` (extends `base.html`; a "Sign in with Google" link to `auth.login_google`) and `app/templates/dashboard/index.html` (extends `base.html`; shows `display_name` and a POST logout form with `csrf_token()`)
-- [ ] T027 [US1] Implement `complete_login(claims, now) -> LoginResult` in `app/services/auth_service.py` as described in research R7 and the data-model.md "Login" state flow. Statuses: `OK`, `EMAIL_UNVERIFIED`, `EMAIL_CONFLICT`, `DENIED_NO_ROLE`, `ERROR`. It looks up the user by data-model.md `User.google_sub`; creates or updates `User.email` (lowercased), `User.display_name` and `User.last_login_at`; on creation, inserts a data-model.md `RoleAssignment` with `role='student'` and `granted_via='default'`; runs as one transaction; and on `SQLAlchemyError` rolls back, logs, and returns `ERROR`. The result carries `user` and `roles`
-- [ ] T028 [US1] Implement the `auth` routes in `app/auth/routes.py` following `contracts/http-routes.md`: `GET /login` (redirects to `/` when `validate_session` is `VALID`), `GET /login/google` (`oauth.google.authorize_redirect(url_for("auth.callback", _external=True))`), `GET /auth/callback` (handles `error`, calls `authorize_access_token` inside try/except, passes `token["userinfo"]` to `complete_login`, calls `start_session` only on `OK`, otherwise clears the session and flashes the mapped key), and `POST /logout` (`login_required`, `end_session`, flash `logged_out`). Log every failure with a reason code at WARNING or ERROR, and never log tokens or claims beyond `sub`
-- [ ] T029 [US1] Implement `GET /` in `app/dashboard/routes.py` with `@login_required`, rendering `dashboard/index.html` with `display_name` from the session
+- [ ] T027 [P] [US1] Create `app/templates/auth/login.html` (extends `base.html`; a "Sign in with Google" link to `auth.login_google`) and `app/templates/dashboard/index.html` (extends `base.html`; shows `display_name` and a POST logout form with `csrf_token()`)
+- [ ] T028 [US1] Implement `complete_login(claims, now) -> LoginResult` in `app/services/auth_service.py` as described in research R7 and the data-model.md "Login" state flow. Statuses: `OK`, `EMAIL_UNVERIFIED`, `EMAIL_CONFLICT`, `DENIED_NO_ROLE`, `ERROR`. It looks up the user by data-model.md `User.google_sub`; creates or updates `User.email` (lowercased), `User.display_name` (with the fallback and 255-character cut in data-model.md) and `User.last_login_at`; on creation, inserts a data-model.md `RoleAssignment` with `role='student'` and `granted_via='default'`; runs as one transaction; and on `SQLAlchemyError` rolls back, logs, and returns `ERROR`. The result carries `user` and `roles`
+- [ ] T029 [US1] Implement the `auth` routes in `app/auth/routes.py` following `contracts/http-routes.md`: `GET /login` (redirects to `/` when `validate_session` is `VALID`), `GET /login/google` (`oauth.google.authorize_redirect(url_for("auth.callback", _external=True))`), `GET /auth/callback` (handles `error`, calls `authorize_access_token` inside try/except, passes `token["userinfo"]` to `complete_login`, calls `start_session` only on `OK`, otherwise clears the session and flashes the mapped key), and `POST /logout` (`login_required` from `app.guards`, `end_session`, flash `logged_out`). Log every failure with a reason code at WARNING or ERROR, and never log tokens or claims beyond `sub`
+- [ ] T030 [US1] Implement `GET /` in `app/dashboard/routes.py` with `@login_required` (imported from `app.guards`, not from the `auth` Blueprint), rendering `dashboard/index.html` with `display_name` from the session
 
 **Checkpoint**: The US1 tests pass. A user can log in, return, and log out, and their identity persists (MVP).
 
@@ -107,18 +108,18 @@ quickstart.md scenarios 4–10.
 
 ### Tests for User Story 2 ⚠️ (write first; they must fail)
 
-- [ ] T030 [P] [US2] Add the FR-009 cases to `tests/unit/test_auth_service.py`: a listed email (in any letter case or with extra whitespace in the list) gets `project_lead` with `granted_via='config_list'` plus `student`; an unlisted email gets only `student`; a listed user who already has `project_lead` gets no duplicate; a returning user whose email was removed from the list keeps `project_lead`
-- [ ] T031 [P] [US2] Add the role-display cases to `tests/unit/test_dashboard_routes.py`: a session with `["student"]` shows "Student" and not "Project Lead"; `["project_lead", "student"]` shows both labels; a session with duplicate roles shows each label once; the "Grant Project Lead" link appears only when `project_lead` is in the session
-- [ ] T032 [P] [US2] Write `tests/unit/test_role_service.py`: granting to an existing user inserts `project_lead` with `granted_via='granted'` and `granted_by_user_id=<granter>`; the email lookup ignores letter case and surrounding whitespace; an unknown email returns `UNKNOWN_USER`; a target who already has the role returns `ALREADY_HAS_ROLE` with no new row; an invalid or empty email returns `INVALID_EMAIL`; a database error rolls back and returns `FAILED`
-- [ ] T033 [P] [US2] Write `tests/unit/test_roles_routes.py` covering every `/roles/grant` row in `contracts/http-routes.md`: anonymous users are redirected to `/login`; Student-only users get 403 on GET and POST; a Project Lead GET returns 200 with a form; POST results show the form again or redirect, with the correct flash key for invalid email, unknown user, already has role, success and database error; POST without a CSRF token (using `csrf_app`) returns 400; after a grant, the grantee's existing session still lists only their old roles (FR-003)
+- [ ] T031 [P] [US2] Add the FR-009 cases to `tests/unit/test_auth_service.py`: a listed email (in any letter case or with extra whitespace in the list) gets `project_lead` with `granted_via='config_list'` plus `student`; an unlisted email gets only `student`; a listed user who already has `project_lead` gets no duplicate; a returning user whose email was removed from the list keeps `project_lead`
+- [ ] T032 [P] [US2] Add the role-display cases to `tests/unit/test_dashboard_routes.py`: a session with `["student"]` shows "Student" and not "Project Lead"; `["project_lead", "student"]` shows both labels; a session with duplicate roles shows each label once; the "Grant Project Lead" link appears only when `project_lead` is in the session
+- [ ] T033 [P] [US2] Write `tests/unit/test_role_service.py`: granting to an existing user inserts `project_lead` with `granted_via='granted'` and `granted_by_user_id=<granter>`; the email lookup ignores letter case and surrounding whitespace; an unknown email returns `UNKNOWN_USER`; a target who already has the role returns `ALREADY_HAS_ROLE` with no new row; an invalid or empty email returns `INVALID_EMAIL`; a database error rolls back and returns `FAILED`
+- [ ] T034 [P] [US2] Write `tests/unit/test_roles_routes.py` covering every `/roles/grant` row in `contracts/http-routes.md`: anonymous users are redirected to `/login`; Student-only users get 403 on GET and POST; a Project Lead GET returns 200 with a form; POST results show the form again or redirect, with the correct flash key for invalid email, unknown user, already has role, success and database error; POST without a CSRF token (using `csrf_app`) returns 400; after a grant, the grantee's existing session still lists only their old roles (FR-003)
 
 ### Implementation for User Story 2
 
-- [ ] T034 [US2] Extend `app/services/auth_service.py`: add `parse_project_lead_emails(raw) -> frozenset[str]` (split on commas, trim, lowercase, drop empty entries), and in `complete_login` insert a data-model.md `RoleAssignment` with `role='project_lead'` and `granted_via='config_list'` when the user's email is in the parsed `PROJECT_LEAD_EMAILS` and the role isn't already assigned (FR-009; this only ever adds the role)
-- [ ] T035 [US2] Update `app/dashboard/routes.py` and `app/templates/dashboard/index.html` to show every role in `current_roles()` by its data-model.md **Role** display label, each label once, plus a link to `roles.grant` only when `project_lead` is present (FR-006)
-- [ ] T036 [US2] Implement `grant_project_lead(granter_id, email) -> GrantResult` in `app/services/role_service.py` following the data-model.md "Granting Project Lead" flow. Statuses: `GRANTED`, `INVALID_EMAIL`, `UNKNOWN_USER`, `ALREADY_HAS_ROLE`, `FAILED`. Normalise the email to match data-model.md `User.email`, and insert a data-model.md `RoleAssignment` with `role='project_lead'`, `granted_via='granted'` and `granted_by_user_id=granter_id`. On `SQLAlchemyError`, roll back and log
-- [ ] T037 [P] [US2] Create `app/templates/roles/grant.html` (extends `base.html`; a form with one `email` input and `csrf_token()`, posting to `roles.grant`)
-- [ ] T038 [US2] Implement `GET /roles/grant` and `POST /roles/grant` in `app/roles/routes.py` with `@login_required` and `@role_required(Role.PROJECT_LEAD)`: GET renders the form, and POST calls `grant_project_lead(session user_id, form email)`, then maps each `GrantResult` to the status and flash key in `contracts/http-routes.md`
+- [ ] T035 [US2] Extend `app/services/auth_service.py`: add `parse_project_lead_emails(raw) -> frozenset[str]` (split on commas, trim, lowercase, drop empty entries), and in `complete_login` insert a data-model.md `RoleAssignment` with `role='project_lead'` and `granted_via='config_list'` when the user's email is in the parsed `PROJECT_LEAD_EMAILS` and the role isn't already assigned (FR-009; this only ever adds the role)
+- [ ] T036 [US2] Update `app/dashboard/routes.py` and `app/templates/dashboard/index.html` to show every role in `current_roles()` by its data-model.md **Role** display label, each label once, plus a link to `roles.grant` only when `project_lead` is present (FR-006)
+- [ ] T037 [US2] Implement `grant_project_lead(granter_id, email) -> GrantResult` in `app/services/role_service.py` following the data-model.md "Granting Project Lead" flow. Statuses: `GRANTED`, `INVALID_EMAIL`, `UNKNOWN_USER`, `ALREADY_HAS_ROLE`, `FAILED`. Normalise the email to match data-model.md `User.email`, and insert a data-model.md `RoleAssignment` with `role='project_lead'`, `granted_via='granted'` and `granted_by_user_id=granter_id`. On `SQLAlchemyError`, roll back and log
+- [ ] T038 [P] [US2] Create `app/templates/roles/grant.html` (extends `base.html`; a form with one `email` input and `csrf_token()`, posting to `roles.grant`)
+- [ ] T039 [US2] Implement `GET /roles/grant` and `POST /roles/grant` in `app/roles/routes.py` with `@login_required` and `@role_required(Role.PROJECT_LEAD)` (both imported from `app.guards`, not from the `auth` Blueprint): GET renders the form, and POST calls `grant_project_lead(session user_id, form email)`, then maps each `GrantResult` to the status and flash key in `contracts/http-routes.md`
 
 **Checkpoint**: The US1 and US2 tests pass. Users with several roles see all of them, and Project Leads can grant the role.
 
@@ -138,14 +139,14 @@ scenario 12.
 
 ### Tests for User Story 3 ⚠️ (write first; they must fail)
 
-- [ ] T039 [P] [US3] Add the US3 cases to `tests/unit/test_auth_service.py`: a returning user with zero assignments (and an email not on the list) returns `DENIED_NO_ROLE` and gets no new role; a forced `SQLAlchemyError` while inserting the default `student` role returns `ERROR` and leaves **no** `users` row (the whole transaction rolled back)
-- [ ] T040 [P] [US3] Add the US3 cases to `tests/unit/test_auth_routes.py`: a callback where `complete_login` returns `DENIED_NO_ROLE` redirects to `/login` with `no_role` and leaves no `user_id` or `roles` in the session; an `ERROR` result redirects with `login_failed` and no session; any session values present before the failed callback are cleared
-- [ ] T041 [P] [US3] Write `tests/unit/test_guards.py`: `login_required` on a session with `roles=[]` or a missing `login_at` clears the session and redirects to `/login`; an expired session flashes `session_expired`; `role_required(Role.PROJECT_LEAD)` returns 403 for a Student-only session and allows a Project Lead
+- [ ] T040 [P] [US3] Add the US3 cases to `tests/unit/test_auth_service.py`: a returning user with zero assignments (and an email not on the list) returns `DENIED_NO_ROLE` and gets no new role; a forced `SQLAlchemyError` while inserting the default `student` role returns `ERROR` and leaves **no** `users` row (the whole transaction rolled back)
+- [ ] T041 [P] [US3] Add the US3 cases to `tests/unit/test_auth_routes.py`: a callback where `complete_login` returns `DENIED_NO_ROLE` redirects to `/login` with `no_role` and leaves no `user_id` or `roles` in the session; an `ERROR` result redirects with `login_failed` and no session; any session values present before the failed callback are cleared
+- [ ] T042 [P] [US3] Write `tests/unit/test_guards.py`: `login_required` on a session with `roles=[]` or a missing `login_at` clears the session and redirects to `/login`; an expired session flashes `session_expired`; `role_required(Role.PROJECT_LEAD)` returns 403 for a Student-only session and allows a Project Lead
 
 ### Implementation for User Story 3
 
-- [ ] T042 [US3] Harden `complete_login` in `app/services/auth_service.py`: after provisioning, load the persisted roles inside the same transaction; return `DENIED_NO_ROLE` when there are none (commit only the identity refresh and log at WARNING); make sure a failed default-role insert rolls back the new `users` row (FR-003, FR-004, SC-003)
-- [ ] T043 [US3] Update `GET /auth/callback` in `app/auth/routes.py` so that every non-`OK` result calls `end_session()` before redirecting (no partial or role-less session, and Authlib state is cleared), and maps `DENIED_NO_ROLE` to the `no_role` flash and `ERROR` to `login_failed`
+- [ ] T043 [US3] Harden `complete_login` in `app/services/auth_service.py`: after provisioning, load the persisted roles inside the same transaction; return `DENIED_NO_ROLE` when there are none (commit only the identity refresh and log at WARNING) (FR-003, SC-003). The rollback when the default role can't be added is already handled by T028's transaction and is tested in T040; don't re-implement it here
+- [ ] T044 [US3] Update `GET /auth/callback` in `app/auth/routes.py` so that every non-`OK` result calls `end_session()` before redirecting (no partial or role-less session, and Authlib state is cleared), and maps `DENIED_NO_ROLE` to the `no_role` flash and `ERROR` to `login_failed`
 
 **Checkpoint**: All three user stories pass their tests independently. The role requirement holds at login and on every protected request.
 
@@ -155,11 +156,11 @@ scenario 12.
 
 **Purpose**: Postgres compatibility, security hardening, the coverage gate and end-to-end validation
 
-- [ ] T044 [P] Write `tests/integration/test_postgres_schema.py` (`@pytest.mark.integration`, skipped unless `TEST_DATABASE_URL` is set): run the Alembic migrations against Postgres and check the constraints on every data-model.md `User.*` and `RoleAssignment.*` field (unique `google_sub`/`email`, composite PK, CHECK constraints, ON DELETE behaviour), then `downgrade`
-- [ ] T045 [P] Add security assertions to `tests/unit/test_auth_routes.py`: with production cookie settings, the `Set-Cookie` header after login includes `Secure`, `HttpOnly` and `SameSite=Lax`; with pytest `caplog`, the logs from a successful and a failed callback contain no access token, ID token or `GOCSPX` value
-- [ ] T046 Run `pytest` and confirm total coverage is **≥ 75%** (Principle IV); add focused unit tests in `tests/unit/` for any service or guard branch left uncovered
-- [ ] T047 Check the pre-merge gate in `specs/001-user-login/quickstart.md` ("Automated checks"): no `.env` or secrets staged, the `.pyc` files untracked, and `git status` clean apart from intended changes
-- [ ] T048 Run the manual scenarios 1–14 in `specs/001-user-login/quickstart.md` locally against a Supabase (or local Postgres) database with real Google sign-in, then repeat scenarios 2, 4 and 11 on a Vercel Preview deployment; record any differences as follow-up tasks
+- [ ] T045 [P] Write `tests/integration/test_postgres_schema.py` (`@pytest.mark.integration`, skipped unless `TEST_DATABASE_URL` is set): run the Alembic migrations against Postgres and check the constraints on every data-model.md `User.*` and `RoleAssignment.*` field (unique `google_sub`/`email`, composite PK, CHECK constraints, ON DELETE behaviour), then `downgrade`
+- [ ] T046 [P] Add security assertions to `tests/unit/test_auth_routes.py`: with production cookie settings, the `Set-Cookie` header after login includes `Secure`, `HttpOnly` and `SameSite=Lax`; with pytest `caplog`, the logs from a successful and a failed callback contain no access token, ID token or `GOCSPX` value
+- [ ] T047 Run `pytest` and confirm total coverage is **≥ 75%** (Principle IV); add focused unit tests in `tests/unit/` for any service or guard branch left uncovered
+- [ ] T048 Check the pre-merge gate in `specs/001-user-login/quickstart.md` ("Automated checks"): no `.env` or secrets staged, the `.pyc` files untracked, and `git status` clean apart from intended changes
+- [ ] T049 Run the manual scenarios 1–14 in `specs/001-user-login/quickstart.md` locally against a Supabase (or local Postgres) database with real Google sign-in, then repeat scenarios 2, 4 and 11 on a Vercel Preview deployment; record any differences as follow-up tasks
 
 ---
 
@@ -170,8 +171,8 @@ scenario 12.
 - **Setup (Phase 1)**: no dependencies
 - **Foundational (Phase 2)**: depends on Setup; **blocks all user stories**
 - **US1 (Phase 3)**: depends on Foundational
-- **US2 (Phase 4)**: depends on Foundational and on US1's `complete_login` (T027), the login route (T028) and the landing page (T029), which it extends
-- **US3 (Phase 5)**: depends on Foundational and on US1's T027 and T028, which it hardens. It is independent of US2
+- **US2 (Phase 4)**: depends on Foundational and on US1's `complete_login` (T028), the login route (T029) and the landing page (T030), which it extends
+- **US3 (Phase 5)**: depends on Foundational and on US1's T028 and T029, which it hardens. It is independent of US2
 - **Polish (Phase 6)**: depends on all three stories
 
 ### User Story Dependencies
@@ -183,23 +184,23 @@ Setup → Foundational → US1 (MVP) ─┬─► US2 (roles display + FR-009 + 
 ```
 
 US2 and US3 can run in parallel once US1 is done. They touch the same two files
-(`app/services/auth_service.py`, `app/auth/routes.py`) only in T034/T042 and T043, so do those
+(`app/services/auth_service.py`, `app/auth/routes.py`) only in T035/T043 and T044, so do those
 edits one after another.
 
 ### Within Each User Story
 
 - Tests first (they must fail), then templates, then services, then routes
-- Services before the routes that call them (T027 → T028; T036 → T038)
+- Services before the routes that call them (T028 → T029; T037 → T039)
 - Tasks editing the same file run one after another, even across stories
 
 ### Parallel Opportunities
 
 - **Setup**: T003–T007 together after T001/T002
-- **Foundational**: T009, T010, T011, T012 together after T008; T015 alongside T013/T014; T020, T021, T022 together after T019
-- **US1**: T023, T024, T025, T026 together
-- **US2**: T030, T031, T032, T033 together; T037 alongside T034–T036
-- **US3**: T039, T040, T041 together
-- **Polish**: T044 and T045 together
+- **Foundational**: T009, T010, T011, T012 together after T008; T015 alongside T013/T014; T020, T021, T022, T023 together after T019
+- **US1**: T024, T025, T026, T027 together
+- **US2**: T031, T032, T033, T034 together; T038 alongside T035–T037
+- **US3**: T040, T041, T042 together
+- **Polish**: T045 and T046 together
 
 ---
 
@@ -207,34 +208,34 @@ edits one after another.
 
 ```bash
 # Tests and templates together (different files):
-Task: "Write tests/unit/test_auth_service.py US1 cases (T023)"
-Task: "Write tests/unit/test_auth_routes.py US1 cases (T024)"
-Task: "Write tests/unit/test_dashboard_routes.py US1 cases (T025)"
-Task: "Create app/templates/auth/login.html and dashboard/index.html (T026)"
+Task: "Write tests/unit/test_auth_service.py US1 cases (T024)"
+Task: "Write tests/unit/test_auth_routes.py US1 cases (T025)"
+Task: "Write tests/unit/test_dashboard_routes.py US1 cases (T026)"
+Task: "Create app/templates/auth/login.html and dashboard/index.html (T027)"
 
 # Then in order:
-Task: "Implement complete_login in app/services/auth_service.py (T027)"
-Task: "Implement auth routes in app/auth/routes.py (T028)"
-Task: "Implement GET / in app/dashboard/routes.py (T029)"
+Task: "Implement complete_login in app/services/auth_service.py (T028)"
+Task: "Implement auth routes in app/auth/routes.py (T029)"
+Task: "Implement GET / in app/dashboard/routes.py (T030)"
 ```
 
 ## Parallel Example: User Story 2
 
 ```bash
-Task: "FR-009 cases in tests/unit/test_auth_service.py (T030)"
-Task: "Role display cases in tests/unit/test_dashboard_routes.py (T031)"
-Task: "tests/unit/test_role_service.py (T032)"
-Task: "tests/unit/test_roles_routes.py (T033)"
-# then T034, T035, T036 (T037 alongside), T038
+Task: "FR-009 cases in tests/unit/test_auth_service.py (T031)"
+Task: "Role display cases in tests/unit/test_dashboard_routes.py (T032)"
+Task: "tests/unit/test_role_service.py (T033)"
+Task: "tests/unit/test_roles_routes.py (T034)"
+# then T035, T036, T037 (T038 alongside), T039
 ```
 
 ## Parallel Example: User Story 3
 
 ```bash
-Task: "US3 cases in tests/unit/test_auth_service.py (T039)"
-Task: "US3 cases in tests/unit/test_auth_routes.py (T040)"
-Task: "tests/unit/test_guards.py (T041)"
-# then T042 → T043
+Task: "US3 cases in tests/unit/test_auth_service.py (T040)"
+Task: "US3 cases in tests/unit/test_auth_routes.py (T041)"
+Task: "tests/unit/test_guards.py (T042)"
+# then T043 → T044
 ```
 
 ---

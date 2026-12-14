@@ -46,8 +46,8 @@ As a logged-in user, I want to see my assigned role(s)—and all of them if I ha
 
 **Acceptance Scenarios**:
 
-1. **Given** a logged-in user with a single assigned role (such as Student or Project Lead), **When** the post-login landing page loads, **Then** that role is clearly visible on it.
-2. **Given** a logged-in user with multiple assigned roles (such as both Student and Project Lead), **When** the post-login landing page loads, **Then** all assigned roles are displayed together on it without omitting any role.
+1. **Given** a logged-in user with a single assigned role (such as Student or Project Lead), **When** the landing page loads after login, **Then** that role is clearly visible on it.
+2. **Given** a logged-in user with multiple assigned roles (such as both Student and Project Lead), **When** the landing page loads after login, **Then** all assigned roles are displayed together on it without omitting any role.
 
 ---
 
@@ -70,7 +70,7 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 
 - **Sign-in cancelled or consent denied**: If a user aborts Google sign-in before completion, they remain unauthenticated, see a clear status message, and can retry login.
 - **Unauthenticated access attempt**: If an unauthenticated visitor navigates to a protected view, they are directed to log in without exposing any persisted user or project data.
-- **Already logged in**: If an already authenticated user visits the login entry point, they are directed to their active workspace showing their role(s).
+- **Already logged in**: If an already authenticated user visits the login entry point, they are directed to the landing page showing their role(s).
 - **Granting to an unknown user**: If a Project Lead tries to grant Project Lead to an email that has never logged in, the grant is rejected with a clear message (the user must log in once first).
 - **Granting to an existing Project Lead**: Granting Project Lead to a user who already holds it changes nothing and reports that the user already has the role.
 - **Grant while grantee is logged in**: A newly granted Project Lead role appears for the grantee after their next login (consistent with roles being cached at login).
@@ -97,7 +97,7 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 
 ### Key Entities *(include if feature involves data)*
 
-- **User**: Represents an individual participant (student or project lead), uniquely identified by their permanent Google account ID, with a unique verified email and a display name that are refreshed at each login; associated with one or more roles.
+- **User**: Represents an individual participant (student or project lead), uniquely identified by their permanent Google account ID, with a unique verified email and a display name that are refreshed at each login; associated with zero or more roles, and must hold at least one to log in.
 - **Role**: Represents a user capacity within the product (initially `Student` and `Project Lead`); every active logged-in user must hold at least one role.
 - **Role Assignment**: Links a User to a Role, recording how it was granted (default on first login, configured Project Lead list, or granted by a named Project Lead) and when.
 

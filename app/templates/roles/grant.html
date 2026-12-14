@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Grant Project Lead · Sprint Board{% endblock %}
+{% block content %}
+  <h1>Grant Project Lead</h1>
+  <p>Give the Project Lead role to someone who has already signed in once.
+     They will see it the next time they sign in.</p>
+  <form method="post" action="{{ url_for('roles.grant') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <label for="email">Email address</label>
+    <input id="email" name="email" type="email" required value="{{ email }}" autocomplete="off">
+    <button type="submit">Grant Project Lead</button>
+  </form>
+  <p><a href="/">Back to your roles</a></p>
+{% endblock %}

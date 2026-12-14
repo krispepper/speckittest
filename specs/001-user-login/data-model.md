@@ -59,7 +59,9 @@ without a schema change.
 | `granted_at` | timestamptz | NOT NULL, default now() | |
 
 **Validation rules**
-- `granted_by_user_id` must be set if and only if `granted_via = 'granted'` (CHECK constraint).
+- `granted_by_user_id` may be set only when `granted_via = 'granted'` (CHECK constraint). The grant
+  screen always sets it; it becomes NULL on a `'granted'` row only if the granting user is later
+  deleted (ON DELETE SET NULL), which is why the rule is one-way.
 - Through the grant screen, only `project_lead` can be granted, and only by a user whose **session**
   holds `project_lead` (FR-010).
 - No delete or revoke path exists in this feature (FR-010).

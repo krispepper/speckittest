@@ -1,0 +1,16 @@
+# Tool configuration only (dependencies live in requirements*.txt).
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: tests that need a real Postgres database (TEST_DATABASE_URL)",
+]
+addopts = "-m 'not integration' --cov=app --cov-report=term-missing"
+
+[tool.coverage.run]
+source = ["app"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 75
+show_missing = true

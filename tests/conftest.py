@@ -1,0 +1,166 @@
+"""Shared fixtures: app with a migrated SQLite database, fake Google, user and session helpers."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+import pytest
+from flask import redirect
+from flask_migrate import downgrade, upgrade
+from sqlalchemy import event
+
+from app import create_app
+from app.config import TestConfig
+from app.extensions import GOOGLE_CLIENT_KEY, db
+from app.models import (
+    GRANTED_VIA_CONFIG_LIST,
+    GRANTED_VIA_DEFAULT,
+    PROJECT_LEAD,
+    STUDENT,
+    Role,
+    RoleAssignment,
+    User,
+)
+
+FAKE_ACCESS_TOKEN = "ya29.fake-access-token-SECRET"
+FAKE_ID_TOKEN = "eyJhbGciOi.fake-id-token-SECRET"
+
+
+def _enable_sqlite_foreign_keys(dbapi_connection, _record):
+    cursor = dbapi_connection.cursor()
+    cursor.execute("PRAGMA foreign_keys=ON")
+    cursor.close()
+
+
+def _build_app(config):
+    app = create_app(config)
+    with app.app_context():
+        if db.engine.dialect.name == "sqlite":
+            event.listen(db.engine, "connect", _enable_sqlite_foreign_keys)
+            db.engine.dispose()  # make sure the next connection gets the PRAGMA
+        upgrade()  # the real migration is the only source of the test schema
+    return app
+
+
+def _teardown_app(app):
+    with app.app_context():
+        db.session.remove()
+        downgrade(revision="base")
+        db.engine.dispose()
+
+
+@pytest.fixture
+def app():
+    app = _build_app(TestConfig)
+    with app.app_context():
+        yield app
+    _teardown_app(app)
+
+
+class CsrfTestConfig(TestConfig):
+    WTF_CSRF_ENABLED = True
+
+
+@pytest.fixture
+def csrf_app():
+    app = _build_app(CsrfTestConfig)
+    with app.app_context():
+        yield app
+    _teardown_app(app)
+
+
+@pytest.fixture
+def client(app):
+    return app.test_client()
+
+
+@pytest.fixture
+def db_session(app):
+    return db.session
+
+
+class FakeGoogle:
+    """Controls what the mocked Authlib Google client returns."""
+
+    def __init__(self):
+        self.userinfo = {
+            "sub": "google-sub-1",
+            "email": "Student@Example.edu",
+            "email_verified": True,
+            "name": "Sam Student",
+        }
+        self.redirect_error: Exception | None = None
+        self.token_error: Exception | None = None
+        self.redirect_uri: str | None = None
+
+    def install(self, app, monkeypatch):
+        client = app.extensions[GOOGLE_CLIENT_KEY]
+
+        def authorize_redirect(redirect_uri=None, **kwargs):
+            if self.redirect_error:
+                raise self.redirect_error
+            self.redirect_uri = redirect_uri
+            return redirect("https://accounts.google.com/o/oauth2/v2/auth?fake=1")
+
+        def authorize_access_token(**kwargs):
+            if self.token_error:
+                raise self.token_error
+            return {
+                "access_token": FAKE_ACCESS_TOKEN,
+                "id_token": FAKE_ID_TOKEN,
+                "userinfo": dict(self.userinfo),
+            }
+
+        monkeypatch.setattr(client, "authorize_redirect", authorize_redirect)
+        monkeypatch.setattr(client, "authorize_access_token", authorize_access_token)
+
+
+@pytest.fixture
+def fake_google(app, monkeypatch):
+    fake = FakeGoogle()
+    fake.install(app, monkeypatch)
+    return fake
+
+
+_DEFAULT_GRANTED_VIA = {STUDENT: GRANTED_VIA_DEFAULT, PROJECT_LEAD: GRANTED_VIA_CONFIG_LIST}
+
+
+@pytest.fixture
+def make_user(app):
+    counter = {"n": 0}
+
+    def _make_user(email="user@example.edu", roles=(STUDENT,), sub=None, display_name=None):
+        counter["n"] += 1
+        user = User(
+            google_sub=sub or f"sub-{counter['n']}",
+            email=email.lower(),
+            display_name=display_name or email.split("@")[0],
+            last_login_at=datetime.now(timezone.utc),
+        )
+        db.session.add(user)
+        db.session.flush()
+        for role in roles:
+            db.session.add(
+                RoleAssignment(
+                    user_id=user.id, role=role, granted_via=_DEFAULT_GRANTED_VIA.get(role, GRANTED_VIA_DEFAULT)
+                )
+            )
+        db.session.commit()
+        return user
+
+    return _make_user
+
+
+@pytest.fixture
+def login_as(app):
+    def _login_as(client, user, login_at=None, roles=None):
+        role_keys = sorted(roles if roles is not None else [r.name for r in user.roles])
+        labels = {r.name: r.display_label for r in db.session.query(Role).all()}
+        with client.session_transaction() as sess:
+            sess["user_id"] = user.id
+            sess["display_name"] = user.display_name
+            sess["roles"] = role_keys
+            sess["role_labels"] = [labels.get(k, k) for k in role_keys]
+            sess["login_at"] = int((login_at or datetime.now(timezone.utc)).timestamp())
+
+    return _login_as

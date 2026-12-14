@@ -23,6 +23,9 @@ each message has a stable **key**, used in tests through a message catalogue.
 - **Access**: public.
 - **Response**: `302` to Google's authorization endpoint with `scope=openid email profile`, plus
   `state` and `nonce` (saved in the session by Authlib) and `redirect_uri` set to `/auth/callback`.
+- **If Google can't be reached** (for example, the OIDC discovery document or the authorization
+  setup fails): `302` → `/login`, flash `login_failed`, no session is created, and the failure is
+  logged at ERROR with reason code `google_unreachable` (spec edge case "Identity provider outage").
 
 ### `GET /auth/callback`
 - **Access**: public (Google redirects here).
@@ -36,7 +39,7 @@ each message has a stable **key**, used in tests through a message catalogue.
 | Email belongs to a different Google account | `302` → `/login` | none | `login_failed` |
 | Database error during provisioning | `302` → `/login` | none (rolled back) | `login_failed` |
 | User ends up with zero roles | `302` → `/login` | none | `no_role` |
-| Success | `302` → `/` | `user_id`, `display_name`, `roles`, `login_at` | — |
+| Success | `302` → `/` | `user_id`, `display_name`, `roles`, `role_labels`, `login_at` | — |
 
 Every failure row is logged at WARNING or ERROR with a reason code and never logs tokens
 (Principle V).

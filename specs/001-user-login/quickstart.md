@@ -24,7 +24,7 @@ cp .env.example .env            # fill in the values; see contracts/environment.
 flask --app app db upgrade      # apply migrations to DATABASE_URL
 ```
 
-## Automated checks (the pre-merge gate)
+## Pre-merge checks (run manually before merging; constitution v1.0.1)
 
 ```bash
 pytest                          # unit tests; fails if coverage is below 75%

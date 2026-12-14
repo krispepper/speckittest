@@ -45,10 +45,13 @@ Automated tests MUST verify core business logic, MVC boundaries, authentication 
 workflows, and GitHub synchronization logic (using mocked or faked external Google and GitHub APIs
 in unit tests). Unit tests MUST achieve and maintain at least 75% code coverage across the
 application codebase. Changes MUST NOT be merged or released if automated tests fail or if total
-unit test coverage drops below 75%.
+unit test coverage drops below 75%. Coverage is verified manually: before merging, the developer
+MUST run the full test suite with coverage reporting locally and confirm that total coverage is at
+least 75%. Automated CI enforcement is not required.
 
 *Rationale*: Enforcing an automated test suite with a concrete 75% unit coverage floor prevents
-regressions across MVC layers and external integration edges.
+regressions across MVC layers and external integration edges. Checking the floor manually keeps
+tooling simple for a small free-tier project without weakening the floor itself.
 
 ### V. Simplicity, Explicit Contracts & Reliability
 
@@ -85,7 +88,9 @@ hosting constraints.
 - **Blueprint & MVC Discipline**: Every new route MUST belong to a scoped Flask Blueprint, maintain
   MVC separation, and avoid circular imports across Blueprints.
 - **Pre-Merge Quality Gate**: Every change MUST pass the automated test suite, meet or exceed 75%
-  unit test coverage, and verify that no secrets, `.env` files, or credentials are staged.
+  unit test coverage, and verify that no secrets, `.env` files, or credentials are staged. These
+  checks are performed manually by the developer before merging (running the test suite with
+  coverage reporting locally); no CI pipeline is required to enforce them.
 - **Complexity Justification**: Any new dependency, architectural exception, or change affecting
   Vercel Hobby or Supabase free-tier limits MUST be explicitly justified during planning and review.
 
@@ -103,4 +108,4 @@ hosting constraints.
   with MVC/Blueprint structure, stateless Vercel/Supabase operation, secret hygiene, and the 75%
   unit test coverage floor.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-07 | **Last Amended**: 2026-12-07
+**Version**: 1.0.1 | **Ratified**: 2026-12-07 | **Last Amended**: 2026-12-14

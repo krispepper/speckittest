@@ -69,14 +69,22 @@ every open item in the plan's Technical Context.
 
 ## R5. How roles are represented
 
-- **Decision**: Roles are a fixed Python `Enum` (`student`, `project_lead`) stored as a short text
-  column on `role_assignments`, with a database `CHECK` constraint. The primary key is
-  `(user_id, role)`. There is no separate `roles` table.
-- **Rationale**: The spec fixes the role set at two values (FR-005). The composite primary key makes
-  duplicate assignments impossible (edge case "Duplicate role entries") and makes granting the same
-  role twice a no-op. It is the simplest explicit schema that works (Principle V).
-- **Alternatives considered**: A `roles` lookup table with a foreign key: more flexible for
-  admin-defined roles, which the spec doesn't call for. Revisit if a future spec adds custom roles.
+- **Decision**: A `roles` table whose primary key is the role's text key (`name`: `student`,
+  `project_lead`), with a `display_label` ("Student", "Project Lead") plus `created_by_user_id` and
+  `created_at`. The first migration seeds the two rows. `role_assignments.role` is a foreign key to
+  `roles.name`, and the primary key of `role_assignments` is `(user_id, role)`. The code keeps only
+  the two keys its logic needs (`student` for the default role, `project_lead` for granting and the
+  configured list) as constants; labels are always read from the table.
+- **Rationale**: The project owner does not want roles hard-coded, and wants room to add roles
+  later. The foreign key enforces valid roles, as the earlier `CHECK` did, but new roles need only a
+  new row, not a schema change. A text key keeps `role_assignments`, session data and logs readable,
+  and stays stable because keys are never renamed. The composite primary key still makes duplicate
+  assignments impossible (edge case "Duplicate role entries").
+- **Alternatives considered**:
+  - *Fixed `Enum` in code with a `CHECK` constraint* (the earlier decision): simpler, but every new
+    role needs a code change and a migration. Rejected at the owner's request.
+  - *Integer surrogate key*: adds a join everywhere a role is read, and makes data and logs harder
+    to read, with no benefit while keys never change.
 
 ## R6. Email uniqueness and case
 

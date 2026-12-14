@@ -53,7 +53,7 @@ Every failure row is logged at WARNING or ERROR with a reason code and never log
 - **Access**: protected.
 - **Response**: `200`, renders the **landing page**. It shows:
   - the user's `display_name`;
-  - **every** role in `session["roles"]` by its display label (for example "Student",
+  - **every** role in `session["roles"]` by its display label (`session["role_labels"]`, read from the `roles` table at login) (for example "Student",
     "Project Lead"), with no duplicates (FR-006, SC-002);
   - a logout button (a POST form with a CSRF token);
   - a link to `/roles/grant`, only if `project_lead` is in the session roles.

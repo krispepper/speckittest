@@ -18,6 +18,8 @@
 - Q: What should identify a returning user as the same person: their Google account's permanent ID or their email address? → A: The permanent Google account ID; the email is stored, unique, and updated at each login.
 - Q: How long should a login session last before the user has to sign in again? → A: 7 days after login, fixed (not extended by activity).
 - Q: Where should a logged-in user's roles be shown? → A: Only on the landing page shown after login (not on every page).
+- Q: Should the set of roles be fixed in the application or stored as data? → A: Stored as data in a roles list, seeded with Student and Project Lead, so roles can be added later; each role has a key and a display label, and records who created it and when.
+- Q: Who is recorded as the creator of a user account? → A: Nobody for now: users create their own account on first Google login, so the creator is left empty.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -88,7 +90,7 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 - **FR-002**: System MUST persist user identity records and role associations across sessions so returning users retain their data. A user MUST be identified by their permanent Google account ID (not their email); the user's email MUST be stored, unique across users (case-insensitive), and updated to the value Google reports at each login.
 - **FR-003**: System MUST enforce that no user can enter or maintain an authenticated logged-in session without at least one assigned role; roles are loaded and cached in the session at login, and persisted role changes take effect when the user logs out and signs back in.
 - **FR-004**: System MUST automatically assign the default **Student** role on first login for a new Google account that has no pre-assigned roles; additional roles such as **Project Lead** MUST be granted only through the mechanisms in FR-009 and FR-010, and if default role assignment fails, login MUST fail without creating a session.
-- **FR-005**: System MUST support the **Student** and **Project Lead** roles and allow a single user to hold one or multiple roles simultaneously.
+- **FR-005**: System MUST store the set of roles as data rather than fixing it in the application, seeded initially with **Student** and **Project Lead**, so that more roles can be added later; every role assigned to a user MUST exist in that set, and a single user can hold one or multiple roles simultaneously. Adding or changing roles through the application is out of scope for this feature.
 - **FR-006**: System MUST display all assigned roles loaded into the authenticated user's session on the landing page shown immediately after login (which the user can return to at any time during the session); other pages are not required to show roles. When a user has multiple roles, every assigned role MUST be shown.
 - **FR-007**: System MUST allow an authenticated user to log out, terminating their active session while preserving their persisted user and role data. A session MUST expire 7 days after login (a fixed lifetime not extended by activity), after which the user must log in again.
 - **FR-008**: System MUST provide clear, user-friendly feedback when login fails, is cancelled, or cannot proceed due to missing roles.
@@ -97,8 +99,8 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 
 ### Key Entities *(include if feature involves data)*
 
-- **User**: Represents an individual participant (student or project lead), uniquely identified by their permanent Google account ID, with a unique verified email and a display name that are refreshed at each login; associated with zero or more roles, and must hold at least one to log in.
-- **Role**: Represents a user capacity within the product (initially `Student` and `Project Lead`); every active logged-in user must hold at least one role.
+- **User**: Represents an individual participant (student or project lead), uniquely identified by their permanent Google account ID, with a unique verified email and a display name that are refreshed at each login; records when the account was created and who created it (empty when the user signed themselves up, which is the only way in this feature); associated with zero or more roles, and must hold at least one to log in.
+- **Role**: Represents a user capacity within the product, stored as data with a stable key and a display label (initially `Student` and `Project Lead`), and recording who created it (empty for the initial roles) and when; every active logged-in user must hold at least one role.
 - **Role Assignment**: Links a User to a Role, recording how it was granted (default on first login, configured Project Lead list, or granted by a named Project Lead) and when.
 
 ## Success Criteria *(mandatory)*
@@ -113,6 +115,6 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 ## Assumptions
 
 - Users sign in with any valid Google account that has a verified email (including `@gmail.com` and Google Workspace / `.edu` accounts) rather than a local username and password, consistent with the project constitution.
-- The initial role set consists of `Student` and `Project Lead`; first-time users automatically receive `Student` on initial login, while `Project Lead` is granted via the configured email list or by an existing Project Lead (FR-009, FR-010). Role revocation and other role-specific permissions will be defined in subsequent specifications.
+- The initial role set, stored as data, consists of `Student` and `Project Lead`; first-time users automatically receive `Student` on initial login, while `Project Lead` is granted via the configured email list or by an existing Project Lead (FR-009, FR-010). Role revocation and other role-specific permissions will be defined in subsequent specifications.
 - Users access the application via a standard web browser with active internet connectivity and session cookie support.
 - Sessions remain active across page reloads and browser restarts until the user logs out or 7 days have passed since login.

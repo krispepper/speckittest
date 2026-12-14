@@ -8,6 +8,13 @@
 
 **Input**: User description: "My first feature is the ability to Login. Story: As a student intending to join a project or as a project lead looking to manage a project I want to log in to allow my data to persist so that I can effectively develop a product. Acceptance Criteria: Once I am logged in, my roles can be seen. If I more than one role, all roles can be seen. I cannot be logged in without a role."
 
+## Clarifications
+
+### Session 2026-12-14
+
+- Q: Should login accept any valid Google account (including university or organization Google Workspace domains), or only @gmail.com email addresses? → A: Accept any valid Google account with a verified email (including Google Workspace / .edu).
+- Q: When a user's assigned roles change or are all revoked while they have an active session, when must the application reflect that change? → A: Cache roles in the session at login and update them only when the user logs out and signs back in.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Sign In with Persistent Identity (Priority: P1)
@@ -20,7 +27,7 @@ As a student intending to join a project or as a project lead looking to manage 
 
 **Acceptance Scenarios**:
 
-1. **Given** an unauthenticated user with a valid Google (Gmail) account and at least one assigned role, **When** they initiate and complete login, **Then** they enter an authenticated session and their user record is persisted for future visits.
+1. **Given** an unauthenticated user with a valid Google account with a verified email and at least one assigned role, **When** they initiate and complete login, **Then** they enter an authenticated session and their user record is persisted for future visits.
 2. **Given** a returning user who previously logged in and logged out (or whose session expired), **When** they log in again with the same Google account, **Then** their previously saved profile, roles, and associated data remain intact.
 
 ---
@@ -50,8 +57,8 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 
 **Acceptance Scenarios**:
 
-1. **Given** a first-time user with a valid Google (Gmail) account and no pre-assigned roles, **When** they complete external identity verification, **Then** the system automatically assigns the default `Student` role to their account before establishing the logged-in session (and if role assignment fails, login is aborted so no session is ever created without a role).
-2. **Given** a user whose account has zero roles (for example, if all roles were removed/revoked or role provisioning fails), **When** they attempt to log in without valid role assignment or refresh an active session, **Then** they are denied/logged out and cannot access authenticated views without a role.
+1. **Given** a first-time user with a valid Google account with a verified email and no pre-assigned roles, **When** they complete external identity verification, **Then** the system automatically assigns the default `Student` role to their account before establishing the logged-in session (and if role assignment fails, login is aborted so no session is ever created without a role).
+2. **Given** a user whose account has zero roles (for example, if all roles were removed/revoked prior to login or role provisioning fails) or a session lacking at least one valid role, **When** they attempt to log in or access an authenticated view, **Then** access is denied (and any unroled session is terminated) so no one can enter or use authenticated views without a role.
 
 ---
 
@@ -67,12 +74,12 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 
 ### Functional Requirements
 
-- **FR-001**: System MUST allow users to log in using their Google (Gmail) account without collecting or storing user passwords.
+- **FR-001**: System MUST allow users to log in using any valid Google account with a verified email (including Google Workspace / `.edu` domains, not restricted to `@gmail.com`) without collecting or storing user passwords.
 - **FR-002**: System MUST persist user identity records and role associations across sessions so returning users retain their data.
-- **FR-003**: System MUST enforce that no user can enter or remain in an authenticated logged-in session without at least one assigned role.
+- **FR-003**: System MUST enforce that no user can enter or maintain an authenticated logged-in session without at least one assigned role; roles are loaded and cached in the session at login, and persisted role changes take effect when the user logs out and signs back in.
 - **FR-004**: System MUST automatically assign the default **Student** role on first login for a new Google account that has no pre-assigned roles; additional roles such as **Project Lead** MUST be granted separately, and if default role assignment fails, login MUST fail without creating a session.
 - **FR-005**: System MUST support the **Student** and **Project Lead** roles and allow a single user to hold one or multiple roles simultaneously.
-- **FR-006**: System MUST display all assigned roles for the authenticated user upon login and keep them visible during the session; when a user has multiple roles, every assigned role MUST be shown.
+- **FR-006**: System MUST display all assigned roles loaded into the authenticated user's session upon login and keep them visible during the session; when a user has multiple roles, every assigned role MUST be shown.
 - **FR-007**: System MUST allow an authenticated user to log out, terminating their active session while preserving their persisted user and role data.
 - **FR-008**: System MUST provide clear, user-friendly feedback when login fails, is cancelled, or cannot proceed due to missing roles.
 
@@ -92,7 +99,7 @@ As a user and system stakeholder, I want login to enforce that every authenticat
 
 ## Assumptions
 
-- Users sign in with a Google (Gmail) account rather than a local username and password, consistent with the project constitution.
+- Users sign in with any valid Google account that has a verified email (including `@gmail.com` and Google Workspace / `.edu` accounts) rather than a local username and password, consistent with the project constitution.
 - The initial role set consists of `Student` and `Project Lead`; first-time users automatically receive `Student` on initial login, while `Project Lead` is granted separately (administrative/project assignment mechanisms and role-specific permissions will be defined in subsequent specifications).
 - Users access the application via a standard web browser with active internet connectivity and session cookie support.
 - Sessions remain active across page reloads until the user logs out or an industry-standard session expiration period elapses.

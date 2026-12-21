@@ -1,6 +1,6 @@
 # Phase 0 Research: User Login & Role Visibility
 
-**Feature**: `001-user-login` | **Date**: 2026-12-14 | **Plan**: [plan.md](./plan.md)
+**Feature**: `001-user-login` | **Date**: 2026-12-14 (updated 2026-12-21: roles `dev`/`lead`/`admin`, R12) | **Plan**: [plan.md](./plan.md)
 
 Each section records one decision, why it was chosen, and what was rejected. Together they resolve
 every open item in the plan's Technical Context.
@@ -69,12 +69,14 @@ every open item in the plan's Technical Context.
 
 ## R5. How roles are represented
 
-- **Decision**: A `roles` table whose primary key is the role's text key (`name`: `student`,
-  `project_lead`), with a `display_label` ("Student", "Project Lead") plus `created_by_user_id` and
-  `created_at`. The first migration seeds the two rows. `role_assignments.role` is a foreign key to
-  `roles.name`, and the primary key of `role_assignments` is `(user_id, role)`. The code keeps only
-  the two keys its logic needs (`student` for the default role, `project_lead` for granting and the
-  configured list) as constants; labels are always read from the table.
+- **Decision**: A `roles` table whose primary key is the role's text key (`name`: `dev`, `lead`,
+  `admin`, the short keys the spec uses), with a `display_label` ("Developer", "Project Lead",
+  "Administrator") plus `created_by_user_id` and `created_at`. The first migration seeds the three
+  rows. `role_assignments.role` is a foreign key to `roles.name`, and the primary key of
+  `role_assignments` is `(user_id, role)`. The code keeps only the three keys its logic needs as
+  constants (`DEVELOPER = "dev"` for the default role, `PROJECT_LEAD = "lead"` for granting and the
+  Project Lead list, `ADMINISTRATOR = "admin"` for the Administrator list); labels are always read
+  from the table.
 - **Rationale**: The project owner does not want roles hard-coded, and wants room to add roles
   later. The foreign key enforces valid roles, as the earlier `CHECK` did, but new roles need only a
   new row, not a schema change. A text key keeps `role_assignments`, session data and logs readable,
@@ -89,9 +91,9 @@ every open item in the plan's Technical Context.
 ## R6. Email uniqueness and case
 
 - **Decision**: Lowercase emails in the service layer before storing or comparing them, and use a
-  plain `UNIQUE` constraint on `users.email`. Compare the Project Lead configuration list
-  case-insensitively the same way.
-- **Rationale**: This meets FR-002 ("unique, case-insensitive") and FR-009 portably, so unit tests
+  plain `UNIQUE` constraint on `users.email`. Compare the Project Lead and Administrator
+  configuration lists case-insensitively the same way.
+- **Rationale**: This meets FR-002 ("unique, case-insensitive"), FR-009 and FR-011 portably, so unit tests
   can run on SQLite while production uses Postgres. A Postgres-only `lower(email)` index or `citext`
   would make the test database behave differently from production.
 - **Edge**: If a login's (lowercased) email belongs to a *different* `google_sub`, the login is
@@ -103,14 +105,19 @@ every open item in the plan's Technical Context.
 - **Decision**: After Google confirms identity, `auth_service.complete_login(claims)` runs a single
   database transaction that does the following:
   1. Look up the user by `google_sub`. If found, update their email and display name. If not found,
-     create them and add a `student` assignment (`granted_via=default`).
-  2. If the email is in the `PROJECT_LEAD_EMAILS` list, add `project_lead`
-     (`granted_via=config_list`) if it isn't there already.
-  3. Load the roles. If there are none, roll back nothing (the changes are valid), but return a
+     create them and add a `dev` assignment (`granted_via=default`).
+  2. If the email is in the `PROJECT_LEAD_EMAILS` list, add `lead` (`granted_via=lead_list`) if it
+     isn't there already (FR-009).
+  3. If the email is in the `ADMIN_EMAILS` list, add `admin` (`granted_via=admin_list`) if it isn't
+     there already (FR-011).
+  4. Load the roles. If there are none, roll back nothing (the changes are valid), but return a
      *denied* result so no session is created.
 
   The route builds the session only from a successful result. Any database exception rolls back,
   is logged, and shows the "login failed" message.
+  Steps 2 and 3 only ever insert; they never delete a role, so taking an email off a list revokes
+  nothing. A listed new user ends up with `dev` plus the listed role(s), which is what "in addition
+  to Developer" in FR-009 and FR-011 means.
 - **Rationale**: This guarantees FR-003 and FR-004: no session can exist without at least one
   persisted role, and a failure in role assignment fails the whole login. It keeps the controller
   thin (Principle I).
@@ -156,8 +163,30 @@ every open item in the plan's Technical Context.
 
 - **Decision**: All secrets and settings come from the environment (see
   [contracts/environment.md](./contracts/environment.md)): `SECRET_KEY`, `DATABASE_URL`,
-  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `PROJECT_LEAD_EMAILS`. For local development,
+  `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PROJECT_LEAD_EMAILS` and `ADMIN_EMAILS`. For local development,
   `.env.example` is committed and `.env` is gitignored. The app refuses to start if a required
   variable is missing.
 - **Rationale**: Required by Principle III. Failing at startup makes misconfiguration obvious
   instead of silent (Principle V).
+
+## R12. Administrator role from a configured email list (FR-011)
+
+- **Decision**: A second optional environment variable, `ADMIN_EMAILS`, in the same format as
+  `PROJECT_LEAD_EMAILS` (comma-separated; whitespace trimmed; case ignored; empty entries dropped).
+  Both lists are parsed by one shared function in `auth_service` (`parse_email_list`). At login,
+  `complete_login` adds `admin` with `granted_via='admin_list'` for a listed email (R7 step 3).
+  `granted_via` names the list that granted a role (`lead_list` or `admin_list`) instead of a
+  single `config_list` value, so each assignment records the exact source the spec lists for Role
+  Assignment. Administrator is never granted in-app: the grant screen (FR-010) always inserts
+  `lead`, and no route takes a role as input. Being an Administrator does not open the grant
+  screen; that still needs `lead`. Administrator has no other permissions in this feature.
+- **Rationale**: FR-011 asks for the same mechanism as FR-009, so reusing the parser and the
+  login-transaction pattern adds no new dependency or moving part (Principle V). Keeping the list
+  in the environment keeps addresses out of the repository (Principle III).
+- **Alternatives considered**:
+  - *One combined variable such as `ROLE_EMAILS=admin:a@x,lead:b@y`*: a new format to parse and
+    document, and it would change the existing `PROJECT_LEAD_EMAILS` contract.
+  - *Keep a single `granted_via='config_list'` and rely on the `role` column*: works, but the
+    spec names the Project Lead list and the Administrator list as separate grant sources, and
+    explicit values make audits and logs clearer at no cost.
+  - *Granting Administrator on the in-app screen*: ruled out by FR-011.

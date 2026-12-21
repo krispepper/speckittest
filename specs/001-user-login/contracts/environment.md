@@ -13,7 +13,8 @@ and names the variable in the error.
 | `DATABASE_URL` | yes | `postgresql+psycopg://postgres.<ref>:<pw>@aws-0-<region>.pooler.supabase.com:6543/postgres` | Supabase **transaction pooler** connection (R4) |
 | `GOOGLE_CLIENT_ID` | yes | `123….apps.googleusercontent.com` | Google OAuth client |
 | `GOOGLE_CLIENT_SECRET` | yes | `GOCSPX-…` | Google OAuth client secret |
-| `PROJECT_LEAD_EMAILS` | no (default empty) | `lead@school.edu, Prof@Example.com` | Comma-separated emails that get Project Lead at login (FR-009). Whitespace is trimmed and case ignored |
+| `PROJECT_LEAD_EMAILS` | no (default empty) | `lead@example.edu, Prof@Example.com` | Comma-separated emails that get Project Lead at login (FR-009). Whitespace is trimmed and case ignored. Only adds the role; removing an email revokes nothing |
+| `ADMIN_EMAILS` | no (default empty) | `admin@example.com, Ops@Example.com` | Comma-separated emails that get Administrator at login (FR-011), parsed exactly like `PROJECT_LEAD_EMAILS`. Only adds the role; removing an email revokes nothing. Administrator can't be granted in-app |
 | `SESSION_COOKIE_SECURE` | no (default `true`) | `false` | Set to `false` only for local plain-HTTP development |
 | `LOG_LEVEL` | no (default `INFO`) | `DEBUG` | Python logging level |
 | `TEST_DATABASE_URL` | tests only | `postgresql+psycopg://postgres:postgres@localhost:5432/sprintboard_test` | Postgres used by `-m integration` tests |

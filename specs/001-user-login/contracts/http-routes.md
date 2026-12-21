@@ -56,19 +56,20 @@ Every failure row is logged at WARNING or ERROR with a reason code and never log
 - **Access**: protected.
 - **Response**: `200`, renders the **landing page**. It shows:
   - the user's `display_name`;
-  - **every** role in `session["roles"]` by its display label (`session["role_labels"]`, read from the `roles` table at login) (for example "Student",
-    "Project Lead"), with no duplicates (FR-006, SC-002);
+  - **every** role in `session["roles"]` by its display label (`session["role_labels"]`, read from the `roles` table at login) (for example "Developer",
+    "Project Lead", "Administrator"), with no duplicates (FR-006, SC-002);
   - a logout button (a POST form with a CSRF token);
-  - a link to `/roles/grant`, only if `project_lead` is in the session roles.
+  - a link to `/roles/grant`, only if `lead` is in the session roles (not for `admin` alone).
 - Unauthenticated, expired, or role-less session: `302` → `/login` (with flash `session_expired`
   when the session has expired).
 
 ## Blueprint `roles`
 
 ### `GET /roles/grant`
-- **Access**: protected **and** `project_lead` in the session roles.
+- **Access**: protected **and** `lead` in the session roles. `admin` alone does not give access.
 - **Response**: `200`, a form with one `email` field and a CSRF token.
-- Logged in without `project_lead`: `403` with a friendly error page.
+- Logged in without `lead` (for example a Developer, or an Administrator who is not also a Project
+  Lead): `403` with a friendly error page.
 
 ### `POST /roles/grant`
 - **Access**: as above, and requires a CSRF token.
@@ -78,13 +79,16 @@ Every failure row is logged at WARNING or ERROR with a reason code and never log
 |---|---|---|---|
 | Invalid or empty email | `200` (form shown again) | `grant_invalid_email` | none |
 | No user with that email | `200` (form shown again) | `grant_unknown_user` | none |
-| Target already has `project_lead` | `302` → `/roles/grant` | `grant_already_has_role` | none |
-| Success | `302` → `/roles/grant` | `grant_success` | insert `project_lead`, `granted_via='granted'`, `granted_by_user_id=current` |
+| Target already has `lead` | `302` → `/roles/grant` | `grant_already_has_role` | none |
+| Success | `302` → `/roles/grant` | `grant_success` | insert `lead`, `granted_via='granted'`, `granted_by_user_id=current` |
 | Database error | `200` (form shown again) | `grant_failed` | rolled back |
 | Not a Project Lead | `403` | — | none |
 | Missing or invalid CSRF token | `400` | — | none |
 
 The grantee's new role appears only after their next login (FR-003).
+
+The form has no role field: this route only ever grants `lead`. No route in this feature grants
+`admin`; Administrators come only from the `ADMIN_EMAILS` list at login (FR-011).
 
 ## Errors
 

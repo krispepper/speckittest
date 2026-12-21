@@ -1,6 +1,6 @@
 # Data Model: User Login & Role Visibility
 
-**Feature**: `001-user-login` | **Date**: 2026-12-14 | **Plan**: [plan.md](./plan.md)
+**Feature**: `001-user-login` | **Date**: 2026-12-14 (updated 2026-12-21) | **Plan**: [plan.md](./plan.md)
 
 Persistence: PostgreSQL on Supabase, managed with Alembic migrations (see research R4). Unit tests
 use SQLite with the same schema (see research R6 and R9).
@@ -30,8 +30,8 @@ without a schema change.
 
 | Field | Type | Constraints | Notes |
 |---|---|---|---|
-| `name` | varchar(32) | PK | Stable key, e.g. `student`, `project_lead`. Lowercase letters and underscores only (CHECK); never renamed once in use |
-| `display_label` | varchar(64) | NOT NULL, UNIQUE | Text shown to users, e.g. "Student", "Project Lead" |
+| `name` | varchar(32) | PK | Stable key, e.g. `dev`, `lead`, `admin`. Lowercase letters and underscores only (CHECK); never renamed once in use |
+| `display_label` | varchar(64) | NOT NULL, UNIQUE | Text shown to users, e.g. "Developer", "Project Lead", "Administrator" |
 | `created_by_user_id` | integer | NULL, FK → `users.id` ON DELETE SET NULL | Who created the role. **NULL** for the seeded rows |
 | `created_at` | timestamptz | NOT NULL, default now() | When the role was created |
 
@@ -39,13 +39,16 @@ without a schema change.
 
 | `name` | `display_label` |
 |---|---|
-| `student` | Student |
-| `project_lead` | Project Lead |
+| `dev` | Developer |
+| `lead` | Project Lead |
+| `admin` | Administrator |
 
 **Validation rules**
-- Application logic refers to only these two keys: `student` (the default role, FR-004) and
-  `project_lead` (the grant screen and the configured list, FR-009/FR-010). Code keeps them as
-  key constants and never hard-codes labels; labels always come from `display_label`.
+- Application logic refers to only these three keys: `dev` (the default role, FR-004), `lead`
+  (the grant screen and the configured Project Lead list, FR-009/FR-010) and `admin` (the
+  configured Administrator list, FR-011). Code keeps them as key constants (`DEVELOPER`,
+  `PROJECT_LEAD`, `ADMINISTRATOR`) and never hard-codes labels; labels always come from
+  `display_label`.
 - Adding, renaming or deleting roles through the app is out of scope for this feature.
 
 ## Entity: Role Assignment (`role_assignments`)
@@ -54,16 +57,18 @@ without a schema change.
 |---|---|---|---|
 | `user_id` | integer | PK (part 1), FK → `users.id` ON DELETE CASCADE | |
 | `role` | varchar(32) | PK (part 2), FK → `roles.name` ON DELETE RESTRICT | Only roles that exist in `roles` can be assigned, and a role in use can't be deleted. The composite PK prevents duplicate roles |
-| `granted_via` | varchar(16) | NOT NULL, CHECK `IN ('default','config_list','granted')` | How the role was obtained |
+| `granted_via` | varchar(16) | NOT NULL, CHECK `IN ('default','lead_list','admin_list','granted')` | How the role was obtained: `default` = first login (FR-004); `lead_list` = configured Project Lead list (FR-009); `admin_list` = configured Administrator list (FR-011); `granted` = granted by a named Project Lead (FR-010) |
 | `granted_by_user_id` | integer | NULL, FK → `users.id` ON DELETE SET NULL | Set only when `granted_via = 'granted'` |
 | `granted_at` | timestamptz | NOT NULL, default now() | |
 
 **Validation rules**
-- `granted_by_user_id` may be set only when `granted_via = 'granted'` (CHECK constraint). The grant
-  screen always sets it; it becomes NULL on a `'granted'` row only if the granting user is later
-  deleted (ON DELETE SET NULL), which is why the rule is one-way.
-- Through the grant screen, only `project_lead` can be granted, and only by a user whose **session**
-  holds `project_lead` (FR-010).
+- `granted_by_user_id` must be set if and only if `granted_via = 'granted'` (CHECK constraint).
+- The service layer pairs each source with one role: `default` → `dev`, `lead_list` → `lead`,
+  `admin_list` → `admin`, `granted` → `lead`. This is not a database CHECK, because role keys are
+  data (R5); unit tests cover it.
+- Through the grant screen, only `lead` can be granted, and only by a user whose **session**
+  holds `lead` (FR-010). `admin` is never granted in-app; it comes only from the configured
+  Administrator list (FR-011).
 - No delete or revoke path exists in this feature (FR-010).
 
 ## Relationships
@@ -93,14 +98,17 @@ users 1 ──< users.created_by_user_id              (who created the account, 
 Google callback ──► token valid & email_verified? ──no──► show error, no session
                            │yes
                            ▼
-              user with google_sub exists? ──no──► create user (created_by NULL) + student(default)
+              user with google_sub exists? ──no──► create user (created_by NULL) + dev(default)
                            │yes                          │
                            ▼                             ▼
                    update email/display_name ◄───────────┘
                            │  (email held by another sub? → abort, no session)
                            ▼
-         email in PROJECT_LEAD_EMAILS and no project_lead? ──yes──► add project_lead(config_list)
+         email in PROJECT_LEAD_EMAILS and no lead? ──yes──► add lead(lead_list)
                            │
+                           ▼
+         email in ADMIN_EMAILS and no admin? ──yes──► add admin(admin_list)
+                           │   (both lists only add roles; nothing is ever removed here)
                            ▼
                  load roles: none? ──yes──► deny login, no session
                            │no
@@ -123,9 +131,9 @@ Google callback ──► token valid & email_verified? ──no──► show e
 Project Lead submits email ─► normalize ─► user exists? ──no──► "user must log in once first"
                                               │yes
                                               ▼
-                                   already project_lead? ──yes──► "already has the role" (no change)
+                                   already has lead? ──yes──► "already has the role" (no change)
                                               │no
                                               ▼
-                       insert project_lead(granted, granted_by=current user) → success message
+                       insert lead(granted, granted_by=current user) → success message
                        (the grantee sees it after their next login)
 ```

@@ -31,5 +31,5 @@
 
 ## Notes
 
-- All validation checks pass. Clarification resolved (Option C): new Google accounts automatically receive the default `Student` role on first login, `Project Lead` is granted separately, and no session can be established or retained without at least one role.
+- All validation checks pass. Clarification resolved (Option C) and roles updated: the supported roles are `Developer` (`dev`), `Project Lead` (`lead`), and `Administrator` (`admin`); new Google accounts automatically receive the default `Developer` (`dev`) role on first login, `Project Lead` (`lead`) and `Administrator` (`admin`) are granted separately, and no session can be established or retained without at least one role.
 - Ready for `/speckit-clarify` (optional) or `/speckit-plan`.

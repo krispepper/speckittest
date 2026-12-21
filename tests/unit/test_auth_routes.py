@@ -1,0 +1,181 @@
+import logging
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+from app.extensions import db
+from app.messages import message_text
+from app.models import RoleAssignment, User
+from app.services.auth_service import LoginResult, LoginStatus
+from tests.conftest import FAKE_ACCESS_TOKEN, FAKE_ID_TOKEN, FakeGoogle
+
+SESSION_KEYS = {"user_id", "display_name", "roles", "role_labels", "login_at"}
+
+
+def session_of(client):
+    with client.session_transaction() as sess:
+        return dict(sess)
+
+
+def flashed(client):
+    return [m for _, m in session_of(client).get("_flashes", [])]
+
+
+def callback(client, **params):
+    query = "&".join(f"{k}={v}" for k, v in (params or {"code": "c", "state": "s"}).items())
+    return client.get(f"/auth/callback?{query}")
+
+
+# --- US1 ---------------------------------------------------------------------------------------
+
+def test_login_page_renders(client):
+    response = client.get("/login")
+    assert response.status_code == 200
+    assert b"Sign in with Google" in response.data
+
+
+def test_login_page_redirects_when_logged_in(client, make_user, login_as):
+    login_as(client, make_user())
+    response = client.get("/login")
+    assert response.status_code == 302 and response.headers["Location"].endswith("/")
+
+
+def test_login_google_redirects_to_google(client, fake_google):
+    response = client.get("/login/google")
+    assert response.status_code == 302
+    assert response.headers["Location"].startswith("https://accounts.google.com/")
+    assert fake_google.redirect_uri.endswith("/auth/callback")
+
+
+def test_login_google_when_google_unreachable(client, fake_google):
+    fake_google.redirect_error = ConnectionError("discovery failed")
+    response = client.get("/login/google")
+    assert response.status_code == 302 and response.headers["Location"].endswith("/login")
+    assert flashed(client) == [message_text("login_failed")]
+    assert "user_id" not in session_of(client)
+
+
+def test_successful_callback_starts_session(client, fake_google):
+    response = callback(client)
+    assert response.status_code == 302 and response.headers["Location"].endswith("/")
+    sess = session_of(client)
+    assert SESSION_KEYS <= set(sess)
+    assert sess["roles"] == ["dev"] and sess["role_labels"] == ["Developer"]
+    assert sess["display_name"] == "Sam Developer"
+
+
+def test_callback_for_admin_listed_email_caches_administrator(app, client, fake_google):
+    app.config["ADMIN_EMAILS"] = "dev@example.edu"
+    callback(client)
+    sess = session_of(client)
+    assert sess["roles"] == ["admin", "dev"]
+    assert sess["role_labels"] == ["Administrator", "Developer"]
+    page = client.get("/").data
+    assert b"<li>Administrator</li>" in page and b"Grant Project Lead" not in page
+    assert client.get("/roles/grant").status_code == 403
+
+
+def test_cancelled_sign_in(client, fake_google):
+    response = callback(client, error="access_denied")
+    assert response.headers["Location"].endswith("/login")
+    assert flashed(client) == [message_text("login_cancelled")]
+    assert "user_id" not in session_of(client)
+
+
+def test_other_provider_error(client, fake_google):
+    callback(client, error="server_error")
+    assert flashed(client) == [message_text("login_failed")]
+
+
+def test_token_exchange_failure(client, fake_google):
+    fake_google.token_error = RuntimeError("mismatching state")
+    callback(client)
+    assert flashed(client) == [message_text("login_failed")]
+    assert "user_id" not in session_of(client)
+
+
+def test_unverified_email(client, fake_google):
+    fake_google.userinfo["email_verified"] = False
+    callback(client)
+    assert flashed(client) == [message_text("email_unverified")]
+    assert "user_id" not in session_of(client)
+
+
+def test_email_owned_by_another_google_account(client, fake_google, make_user):
+    make_user(email="dev@example.edu", sub="someone-else")
+    callback(client)
+    assert flashed(client) == [message_text("login_failed")]
+    sess = session_of(client)
+    assert "user_id" not in sess and "roles" not in sess
+
+
+def test_logout_clears_session_and_keeps_data(client, fake_google):
+    callback(client)
+    response = client.post("/logout")
+    assert response.status_code == 302 and response.headers["Location"].endswith("/login")
+    sess = session_of(client)
+    assert not (SESSION_KEYS & set(sess))
+    assert flashed(client) == [message_text("logged_out")]
+    assert db.session.query(User).count() == 1
+    assert db.session.query(RoleAssignment).count() == 1
+
+
+def test_logout_requires_csrf_token(csrf_app, make_user, login_as):
+    client = csrf_app.test_client()
+    login_as(client, make_user())
+    assert client.post("/logout").status_code == 400
+
+
+# --- US3 ---------------------------------------------------------------------------------------
+
+@pytest.fixture
+def stub_login(monkeypatch):
+    def _stub(status):
+        monkeypatch.setattr("app.auth.routes.complete_login", lambda claims: LoginResult(status))
+    return _stub
+
+
+def test_callback_denied_without_role(client, fake_google, stub_login):
+    stub_login(LoginStatus.DENIED_NO_ROLE)
+    with client.session_transaction() as sess:
+        sess["user_id"] = 99  # leftover values must be cleared
+        sess["roles"] = ["dev"]
+    response = callback(client)
+    assert response.headers["Location"].endswith("/login")
+    assert flashed(client) == [message_text("no_role")]
+    sess = session_of(client)
+    assert "user_id" not in sess and "roles" not in sess
+
+
+def test_callback_database_error(client, fake_google, stub_login):
+    stub_login(LoginStatus.ERROR)
+    callback(client)
+    assert flashed(client) == [message_text("login_failed")]
+    assert "user_id" not in session_of(client)
+
+
+def test_real_no_role_user_is_denied(client, fake_google, make_user):
+    make_user(email="dev@example.edu", sub="google-sub-1", roles=())
+    callback(client)
+    assert flashed(client) == [message_text("no_role")]
+    assert "user_id" not in session_of(client)
+
+
+# --- Security (T046) ---------------------------------------------------------------------------
+
+def test_session_cookie_flags_in_production_settings(app, client, fake_google):
+    app.config["SESSION_COOKIE_SECURE"] = True
+    response = callback(client)
+    cookie = next(h for h in response.headers.getlist("Set-Cookie") if h.startswith("session="))
+    assert "Secure" in cookie and "HttpOnly" in cookie and "SameSite=Lax" in cookie
+
+
+def test_logs_never_contain_tokens(client, fake_google, caplog):
+    caplog.set_level(logging.DEBUG)
+    callback(client)
+    fake_google.token_error = RuntimeError("boom")
+    callback(client)
+    text = caplog.text
+    assert caplog.records, "expected login events to be logged"
+    for secret in (FAKE_ACCESS_TOKEN, FAKE_ID_TOKEN, "GOCSPX", "test-client-secret"):
+        assert secret not in text

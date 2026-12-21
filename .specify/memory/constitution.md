@@ -84,7 +84,8 @@ hosting constraints.
 ## Development Workflow & Quality Gates
 
 - **Spec-Driven Delivery**: New features MUST pass through specification and planning checks to
-  verify alignment with all Core Principles before implementation.
+  verify alignment with all Core Principles before implementation, following the Branching &
+  Pull Request Strategy below.
 - **Blueprint & MVC Discipline**: Every new route MUST belong to a scoped Flask Blueprint, maintain
   MVC separation, and avoid circular imports across Blueprints.
 - **Pre-Merge Quality Gate**: Every change MUST pass the automated test suite, meet or exceed 75%
@@ -93,6 +94,31 @@ hosting constraints.
   coverage reporting locally); no CI pipeline is required to enforce them.
 - **Complexity Justification**: Any new dependency, architectural exception, or change affecting
   Vercel Hobby or Supabase free-tier limits MUST be explicitly justified during planning and review.
+
+### Branching & Pull Request Strategy
+
+Every feature `NNN-name` MUST be delivered in three sequential phases. Each phase uses its own
+branch and is merged into `main` through its own pull request before the next phase begins:
+
+| Phase | Branch | Spec Kit commands | Contents | Review question |
+|---|---|---|---|---|
+| 1. Specification | `docs/NNN-name-spec` | `/speckit-specify`, `/speckit-clarify` | `spec.md`, `checklists/` | Are we building the right thing? |
+| 2. Plan | `docs/NNN-name-plan` | `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze` | `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, `tasks.md` | Is this the right design? |
+| 3. Implementation | `feat/NNN-name` | `/speckit-implement`, `/speckit-converge` | Application code, tests, completed `tasks.md` | Is it built correctly and does it pass the quality gates? |
+
+- **Branch from current `main`**: Each phase branch MUST be created from the latest `main` after
+  the previous phase's pull request has merged. Phase branches MUST NOT be stacked on unmerged work.
+- **Merged branches are closed**: Once a phase branch is merged, no further commits may be pushed to
+  it, and it SHOULD be deleted. Follow-up changes MUST use a new branch and pull request.
+- **No direct commits to `main`**: All changes to `main`, including constitution amendments, MUST
+  arrive through a pull request.
+- **Upstream changes flow back**: If implementation or planning reveals that an earlier phase is
+  wrong, a small correction MAY be included in the current pull request when called out explicitly
+  in its description; a change to requirements MUST go through a new specification pull request.
+- **Merge commits**: Pull requests MUST be merged with a merge commit (not squash or rebase) so that
+  history shows each phase and later branches do not carry duplicate commits.
+- **Pull request description**: Each pull request MUST link the feature's `spec.md`, state which
+  phase it covers, and for implementation pull requests report the test results and coverage.
 
 ## Governance
 
@@ -108,4 +134,4 @@ hosting constraints.
   with MVC/Blueprint structure, stateless Vercel/Supabase operation, secret hygiene, and the 75%
   unit test coverage floor.
 
-**Version**: 1.0.1 | **Ratified**: 2026-12-07 | **Last Amended**: 2026-12-14
+**Version**: 1.1.1 | **Ratified**: 2026-12-07 | **Last Amended**: 2026-12-21

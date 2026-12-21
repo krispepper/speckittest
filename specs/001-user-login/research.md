@@ -49,9 +49,29 @@ every open item in the plan's Technical Context.
   browser, but a copied cookie stays valid until its 7-day expiry. That is acceptable for this
   feature's threat model (HTTPS only, HttpOnly cookie). Server-side session revocation can be added
   later if needed (YAGNI).
-- **Alternatives considered**: Server-side sessions in Postgres (Flask-Session): adds a database
-  round-trip on every request and a dependency, with no requirement that needs it. In-memory or
-  filesystem sessions: forbidden by Principle II.
+- **Alternatives considered**:
+  - *Server-side sessions in Postgres (Flask-Session)*: adds a database round-trip on every request
+    and a dependency, with no requirement that needs it.
+  - *In-memory or filesystem sessions*: forbidden by Principle II.
+  - *Flask-Login* (not evaluated when this plan was first written; recorded 2026-12-21 for future
+    reference): provides `login_user()` / `logout_user()`, `current_user`, and `@login_required`,
+    but none of this feature's hard parts:
+    - Google sign-in still needs Authlib (R2).
+    - Roles and a `role_required` guard are not included.
+    - The fixed 7-day lifetime (FR-007) still needs the `login_at` check, because Flask-Login has no
+      absolute session expiry.
+    - The "no session without a role" invariant (FR-003) is still custom.
+
+    Its usual `user_loader` pattern reloads the user from the database on every request. That works
+    against roles cached in the session at login (FR-003) and minimal per-request database use
+    (Principle II); avoiding it means keeping the user data in the session anyway. Flask-Login would
+    replace roughly 30 of the ~130 lines in `app/services/session_service.py` and `app/guards.py`
+    while adding a dependency (Principle V).
+  - **Accepted trade-off**: the custom session API is non-standard, so contributors must learn
+    `session_service.py` and `guards.py` instead of a library most Flask developers already know.
+  - **Revisit if**: "remember me" or fresh-login (re-authentication) checks are needed, server-side
+    session revocation is added, or many Blueprints come to depend on a `current_user` object. At that
+    point Flask-Login (or a similar library) likely pays for itself.
 
 ## R4. Database access, migrations, and pooling
 

@@ -5,7 +5,7 @@ from flask import Flask
 
 from app.guards import login_required, role_required
 from app.messages import message_text
-from app.models import PROJECT_LEAD, STUDENT
+from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD
 
 
 @pytest.fixture
@@ -57,7 +57,9 @@ def test_expired_session_flashes(guarded_client, make_user, login_as):
 
 
 def test_role_required(guarded_client, make_user, login_as):
-    login_as(guarded_client, make_user(email="s@example.edu", roles=(STUDENT,)))
+    login_as(guarded_client, make_user(email="s@example.edu", roles=(DEVELOPER,)))
     assert guarded_client.get("/_lead_only").status_code == 403
-    login_as(guarded_client, make_user(email="l@example.edu", roles=(STUDENT, PROJECT_LEAD)))
+    login_as(guarded_client, make_user(email="a@example.edu", roles=(ADMINISTRATOR, DEVELOPER)))
+    assert guarded_client.get("/_lead_only").status_code == 403
+    login_as(guarded_client, make_user(email="l@example.edu", roles=(DEVELOPER, PROJECT_LEAD)))
     assert guarded_client.get("/_lead_only").data == b"lead"

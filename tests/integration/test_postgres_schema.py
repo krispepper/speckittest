@@ -67,7 +67,11 @@ def _fails(session, statement, **params):
 
 def test_seed_rows(pg):
     rows = _sql(pg, "SELECT name, display_label, created_by_user_id FROM roles ORDER BY name").all()
-    assert rows == [("project_lead", "Project Lead", None), ("student", "Student", None)]
+    assert rows == [
+        ("admin", "Administrator", None),
+        ("dev", "Developer", None),
+        ("lead", "Project Lead", None),
+    ]
 
 
 def test_migration_matches_models(pg):
@@ -80,28 +84,32 @@ def test_unique_columns(pg):
     pg.commit()
     _fails(pg, "INSERT INTO users (google_sub, email, display_name, last_login_at) VALUES ('s1', 'b@x.edu', 'X', now())")
     _fails(pg, "INSERT INTO users (google_sub, email, display_name, last_login_at) VALUES ('s2', 'a@example.edu', 'X', now())")
-    _fails(pg, "INSERT INTO roles (name, display_label) VALUES ('other', 'Student')")
+    _fails(pg, "INSERT INTO roles (name, display_label) VALUES ('other', 'Developer')")
 
 
 def test_role_constraints(pg):
     user_id = _add_user(pg, "s1", "a@example.edu")
-    _sql(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'student', 'default')", u=user_id)
+    _sql(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'dev', 'default')", u=user_id)
     pg.commit()
     _fails(pg, "INSERT INTO roles (name, display_label) VALUES ('Bad Name', 'Bad')")
-    _fails(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'student', 'default')", u=user_id)
+    _fails(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'dev', 'default')", u=user_id)
     _fails(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'wizard', 'default')", u=user_id)
-    _fails(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'project_lead', 'magic')", u=user_id)
+    _fails(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'lead', 'magic')", u=user_id)
+    _fails(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'lead', :v)",
+           u=user_id, v="config" + "_list")  # retired pre-FR-011 value
+    _sql(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'admin', 'admin_list')", u=user_id)
+    pg.commit()
     _fails(pg, "INSERT INTO role_assignments (user_id, role, granted_via, granted_by_user_id) "
-               "VALUES (:u, 'project_lead', 'default', :u)", u=user_id)
-    _fails(pg, "DELETE FROM roles WHERE name = 'student'")
+               "VALUES (:u, 'lead', 'default', :u)", u=user_id)
+    _fails(pg, "DELETE FROM roles WHERE name = 'dev'")
 
 
 def test_on_delete_rules(pg):
     lead = _add_user(pg, "lead", "lead@example.edu")
     grantee = _add_user(pg, "g", "g@example.edu")
-    _sql(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'project_lead', 'config_list')", u=lead)
+    _sql(pg, "INSERT INTO role_assignments (user_id, role, granted_via) VALUES (:u, 'lead', 'lead_list')", u=lead)
     _sql(pg, "INSERT INTO role_assignments (user_id, role, granted_via, granted_by_user_id) "
-             "VALUES (:g, 'project_lead', 'granted', :l)", g=grantee, l=lead)
+             "VALUES (:g, 'lead', 'granted', :l)", g=grantee, l=lead)
     _sql(pg, "INSERT INTO roles (name, display_label, created_by_user_id) VALUES ('mentor', 'Mentor', :l)", l=lead)
     _sql(pg, "UPDATE users SET created_by_user_id = :l WHERE id = :g", l=lead, g=grantee)
     pg.commit()

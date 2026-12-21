@@ -60,8 +60,19 @@ def test_successful_callback_starts_session(client, fake_google):
     assert response.status_code == 302 and response.headers["Location"].endswith("/")
     sess = session_of(client)
     assert SESSION_KEYS <= set(sess)
-    assert sess["roles"] == ["student"] and sess["role_labels"] == ["Student"]
-    assert sess["display_name"] == "Sam Student"
+    assert sess["roles"] == ["dev"] and sess["role_labels"] == ["Developer"]
+    assert sess["display_name"] == "Sam Developer"
+
+
+def test_callback_for_admin_listed_email_caches_administrator(app, client, fake_google):
+    app.config["ADMIN_EMAILS"] = "dev@example.edu"
+    callback(client)
+    sess = session_of(client)
+    assert sess["roles"] == ["admin", "dev"]
+    assert sess["role_labels"] == ["Administrator", "Developer"]
+    page = client.get("/").data
+    assert b"<li>Administrator</li>" in page and b"Grant Project Lead" not in page
+    assert client.get("/roles/grant").status_code == 403
 
 
 def test_cancelled_sign_in(client, fake_google):
@@ -91,7 +102,7 @@ def test_unverified_email(client, fake_google):
 
 
 def test_email_owned_by_another_google_account(client, fake_google, make_user):
-    make_user(email="student@example.edu", sub="someone-else")
+    make_user(email="dev@example.edu", sub="someone-else")
     callback(client)
     assert flashed(client) == [message_text("login_failed")]
     sess = session_of(client)
@@ -128,7 +139,7 @@ def test_callback_denied_without_role(client, fake_google, stub_login):
     stub_login(LoginStatus.DENIED_NO_ROLE)
     with client.session_transaction() as sess:
         sess["user_id"] = 99  # leftover values must be cleared
-        sess["roles"] = ["student"]
+        sess["roles"] = ["dev"]
     response = callback(client)
     assert response.headers["Location"].endswith("/login")
     assert flashed(client) == [message_text("no_role")]
@@ -144,7 +155,7 @@ def test_callback_database_error(client, fake_google, stub_login):
 
 
 def test_real_no_role_user_is_denied(client, fake_google, make_user):
-    make_user(email="student@example.edu", sub="google-sub-1", roles=())
+    make_user(email="dev@example.edu", sub="google-sub-1", roles=())
     callback(client)
     assert flashed(client) == [message_text("no_role")]
     assert "user_id" not in session_of(client)

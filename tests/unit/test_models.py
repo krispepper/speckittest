@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
-from app.models import PROJECT_LEAD, STUDENT, Role, RoleAssignment, User
+from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Role, RoleAssignment, User
 
 
 def _user(sub="s1", email="a@example.edu"):
@@ -16,9 +16,11 @@ def _user(sub="s1", email="a@example.edu"):
 
 def test_seeded_roles(app):
     roles = {r.name: r for r in db.session.query(Role).all()}
-    assert set(roles) == {STUDENT, PROJECT_LEAD}
-    assert roles[STUDENT].display_label == "Student"
+    assert set(roles) == {DEVELOPER, PROJECT_LEAD, ADMINISTRATOR}
+    assert (DEVELOPER, PROJECT_LEAD, ADMINISTRATOR) == ("dev", "lead", "admin")
+    assert roles[DEVELOPER].display_label == "Developer"
     assert roles[PROJECT_LEAD].display_label == "Project Lead"
+    assert roles[ADMINISTRATOR].display_label == "Administrator"
     assert all(r.created_by_user_id is None and r.created_at is not None for r in roles.values())
 
 
@@ -27,8 +29,8 @@ def test_foreign_keys_are_enforced(app):
 
 
 def test_duplicate_assignment_fails(make_user):
-    user = make_user(roles=(STUDENT,))
-    db.session.add(RoleAssignment(user_id=user.id, role=STUDENT, granted_via="default"))
+    user = make_user(roles=(DEVELOPER,))
+    db.session.add(RoleAssignment(user_id=user.id, role=DEVELOPER, granted_via="default"))
     with pytest.raises(IntegrityError):
         db.session.commit()
 
@@ -41,23 +43,36 @@ def test_assignment_to_unknown_role_fails(make_user):
 
 
 def test_deleting_assigned_role_is_restricted(make_user):
-    make_user(roles=(STUDENT,))
+    make_user(roles=(DEVELOPER,))
     with pytest.raises(IntegrityError):
-        db.session.execute(text("DELETE FROM roles WHERE name = 'student'"))
+        db.session.execute(text("DELETE FROM roles WHERE name = 'dev'"))
         db.session.commit()
 
 
-def test_invalid_granted_via_fails(make_user):
+# "config" + "_list" is the retired pre-FR-011 value (now lead_list); it must be rejected too.
+@pytest.mark.parametrize("granted_via", ["magic", "config" + "_list"])
+def test_invalid_granted_via_fails(make_user, granted_via):
     user = make_user(roles=())
-    db.session.add(RoleAssignment(user_id=user.id, role=STUDENT, granted_via="magic"))
+    db.session.add(RoleAssignment(user_id=user.id, role=DEVELOPER, granted_via=granted_via))
     with pytest.raises(IntegrityError):
         db.session.commit()
+
+
+@pytest.mark.parametrize(
+    "role,granted_via",
+    [(DEVELOPER, "default"), (PROJECT_LEAD, "lead_list"), (ADMINISTRATOR, "admin_list")],
+)
+def test_valid_granted_via_values_pass(make_user, role, granted_via):
+    user = make_user(roles=())
+    db.session.add(RoleAssignment(user_id=user.id, role=role, granted_via=granted_via))
+    db.session.commit()
+    assert db.session.get(RoleAssignment, (user.id, role)).granted_via == granted_via
 
 
 def test_granted_by_only_allowed_on_granted_rows(make_user):
     lead = make_user(email="lead@example.edu", roles=(PROJECT_LEAD,))
     user = make_user(email="b@example.edu", roles=())
-    db.session.add(RoleAssignment(user_id=user.id, role=STUDENT, granted_via="default", granted_by_user_id=lead.id))
+    db.session.add(RoleAssignment(user_id=user.id, role=DEVELOPER, granted_via="default", granted_by_user_id=lead.id))
     with pytest.raises(IntegrityError):
         db.session.commit()
 
@@ -81,7 +96,7 @@ def test_user_unique_fields(app, field):
 
 def test_deleting_a_user_cascades_and_clears_creator_links(make_user):
     lead = make_user(email="lead@example.edu", roles=(PROJECT_LEAD,))
-    grantee = make_user(email="g@example.edu", roles=(STUDENT,))
+    grantee = make_user(email="g@example.edu", roles=(DEVELOPER,))
     db.session.add(RoleAssignment(user_id=grantee.id, role=PROJECT_LEAD, granted_via="granted", granted_by_user_id=lead.id))
     db.session.add(Role(name="mentor", display_label="Mentor", created_by_user_id=lead.id))
     created = User(google_sub="s-new", email="new@example.edu", display_name="N",
@@ -102,8 +117,8 @@ def test_deleting_a_user_cascades_and_clears_creator_links(make_user):
 
 
 def test_user_roles_property_is_sorted(make_user):
-    user = make_user(roles=(STUDENT, PROJECT_LEAD))
-    assert [r.name for r in user.roles] == [PROJECT_LEAD, STUDENT]
+    user = make_user(roles=(DEVELOPER, PROJECT_LEAD))
+    assert [r.name for r in user.roles] == [DEVELOPER, PROJECT_LEAD]
 
 
 def test_migration_matches_models(app):

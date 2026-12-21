@@ -10,14 +10,21 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.extensions import db
 
 # Keys of the roles that application logic depends on. Labels always come from the roles table.
-STUDENT = "student"
-PROJECT_LEAD = "project_lead"
+DEVELOPER = "dev"  # default role for every new account (FR-004)
+PROJECT_LEAD = "lead"
+ADMINISTRATOR = "admin"
 
 # How a role assignment was obtained (RoleAssignment.granted_via).
 GRANTED_VIA_DEFAULT = "default"
-GRANTED_VIA_CONFIG_LIST = "config_list"
+GRANTED_VIA_LEAD_LIST = "lead_list"  # PROJECT_LEAD_EMAILS (FR-009)
+GRANTED_VIA_ADMIN_LIST = "admin_list"  # ADMIN_EMAILS (FR-011)
 GRANTED_VIA_GRANTED = "granted"
-GRANTED_VIA_VALUES = (GRANTED_VIA_DEFAULT, GRANTED_VIA_CONFIG_LIST, GRANTED_VIA_GRANTED)
+GRANTED_VIA_VALUES = (
+    GRANTED_VIA_DEFAULT,
+    GRANTED_VIA_LEAD_LIST,
+    GRANTED_VIA_ADMIN_LIST,
+    GRANTED_VIA_GRANTED,
+)
 
 # Role.name format: lowercase letters and underscores only. Regex syntax differs per database.
 ROLE_NAME_CHECK_POSTGRES = "name ~ '^[a-z_]+$'"
@@ -67,7 +74,8 @@ class RoleAssignment(db.Model):
 
     __table_args__ = (
         CheckConstraint(
-            "granted_via IN ('default', 'config_list', 'granted')", name="granted_via_valid"
+            "granted_via IN ('default', 'lead_list', 'admin_list', 'granted')",
+            name="granted_via_valid"
         ),
         # granted_by_user_id may only be set for grants made through the grant screen. It can be
         # NULL on a 'granted' row once the granting user has been deleted (ON DELETE SET NULL).

@@ -17,10 +17,12 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
 from app.models import (
-    GRANTED_VIA_CONFIG_LIST,
+    ADMINISTRATOR,
+    DEVELOPER,
+    GRANTED_VIA_ADMIN_LIST,
     GRANTED_VIA_DEFAULT,
+    GRANTED_VIA_LEAD_LIST,
     PROJECT_LEAD,
-    STUDENT,
     Role,
     RoleAssignment,
     User,
@@ -46,8 +48,11 @@ class LoginResult:
     roles: tuple[Role, ...] = field(default_factory=tuple)
 
 
-def parse_project_lead_emails(raw: str | None) -> frozenset[str]:
-    """Parse PROJECT_LEAD_EMAILS: comma-separated, trimmed, lowercased, empties dropped (FR-009)."""
+def parse_email_list(raw: str | None) -> frozenset[str]:
+    """Parse an email-list variable (PROJECT_LEAD_EMAILS, ADMIN_EMAILS; FR-009/FR-011, R12).
+
+    Comma-separated, trimmed, lowercased, empty entries dropped.
+    """
     return frozenset(part.strip().lower() for part in (raw or "").split(",") if part.strip())
 
 
@@ -74,7 +79,11 @@ def complete_login(claims: dict, now: datetime | None = None) -> LoginResult:
         logger.error("login_failed reason=missing_claims sub=%s", sub or "-")
         return LoginResult(LoginStatus.ERROR)
 
-    lead_emails = parse_project_lead_emails(current_app.config.get("PROJECT_LEAD_EMAILS"))
+    # Configured lists only ever add roles; nothing is revoked here (FR-009, FR-011).
+    list_roles = (
+        (PROJECT_LEAD, GRANTED_VIA_LEAD_LIST, current_app.config.get("PROJECT_LEAD_EMAILS")),
+        (ADMINISTRATOR, GRANTED_VIA_ADMIN_LIST, current_app.config.get("ADMIN_EMAILS")),
+    )
 
     try:
         conflict = db.session.scalar(
@@ -97,17 +106,20 @@ def complete_login(claims: dict, now: datetime | None = None) -> LoginResult:
             db.session.add(user)
             db.session.flush()
             db.session.add(
-                RoleAssignment(user_id=user.id, role=STUDENT, granted_via=GRANTED_VIA_DEFAULT)
+                RoleAssignment(user_id=user.id, role=DEVELOPER, granted_via=GRANTED_VIA_DEFAULT)
             )
         else:
             user.email = email
             user.display_name = _display_name(claims, email)
             user.last_login_at = now
 
-        if email in lead_emails and db.session.get(RoleAssignment, (user.id, PROJECT_LEAD)) is None:
-            db.session.add(
-                RoleAssignment(user_id=user.id, role=PROJECT_LEAD, granted_via=GRANTED_VIA_CONFIG_LIST)
-            )
+        for role_key, granted_via, raw_list in list_roles:
+            if email in parse_email_list(raw_list) and (
+                db.session.get(RoleAssignment, (user.id, role_key)) is None
+            ):
+                db.session.add(
+                    RoleAssignment(user_id=user.id, role=role_key, granted_via=granted_via)
+                )
 
         db.session.flush()
         roles = tuple(

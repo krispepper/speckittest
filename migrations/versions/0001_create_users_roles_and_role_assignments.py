@@ -1,4 +1,5 @@
-"""Create users, roles and role_assignments; seed the Student and Project Lead roles.
+"""Create users, roles and role_assignments; seed the Developer, Project Lead and
+Administrator roles.
 
 Revision ID: 0001
 Revises:
@@ -21,8 +22,9 @@ ROLE_NAME_CHECK = {
 }
 
 SEED_ROLES = [
-    {"name": "student", "display_label": "Student"},
-    {"name": "project_lead", "display_label": "Project Lead"},
+    {"name": "dev", "display_label": "Developer"},
+    {"name": "lead", "display_label": "Project Lead"},
+    {"name": "admin", "display_label": "Administrator"},
 ]
 
 
@@ -77,7 +79,7 @@ def upgrade():
             name=op.f("ck_role_assignments_granted_by_only_when_granted"),
         ),
         sa.CheckConstraint(
-            "granted_via IN ('default', 'config_list', 'granted')",
+            "granted_via IN ('default', 'lead_list', 'admin_list', 'granted')",
             name=op.f("ck_role_assignments_granted_via_valid"),
         ),
         sa.ForeignKeyConstraint(

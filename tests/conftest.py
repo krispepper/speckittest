@@ -13,10 +13,12 @@ from app import create_app
 from app.config import TestConfig
 from app.extensions import GOOGLE_CLIENT_KEY, db
 from app.models import (
-    GRANTED_VIA_CONFIG_LIST,
+    ADMINISTRATOR,
+    DEVELOPER,
+    GRANTED_VIA_ADMIN_LIST,
     GRANTED_VIA_DEFAULT,
+    GRANTED_VIA_LEAD_LIST,
     PROJECT_LEAD,
-    STUDENT,
     Role,
     RoleAssignment,
     User,
@@ -85,9 +87,9 @@ class FakeGoogle:
     def __init__(self):
         self.userinfo = {
             "sub": "google-sub-1",
-            "email": "Student@Example.edu",
+            "email": "Dev@Example.edu",
             "email_verified": True,
-            "name": "Sam Student",
+            "name": "Sam Developer",
         }
         self.redirect_error: Exception | None = None
         self.token_error: Exception | None = None
@@ -122,14 +124,18 @@ def fake_google(app, monkeypatch):
     return fake
 
 
-_DEFAULT_GRANTED_VIA = {STUDENT: GRANTED_VIA_DEFAULT, PROJECT_LEAD: GRANTED_VIA_CONFIG_LIST}
+_DEFAULT_GRANTED_VIA = {
+    DEVELOPER: GRANTED_VIA_DEFAULT,
+    PROJECT_LEAD: GRANTED_VIA_LEAD_LIST,
+    ADMINISTRATOR: GRANTED_VIA_ADMIN_LIST,
+}
 
 
 @pytest.fixture
 def make_user(app):
     counter = {"n": 0}
 
-    def _make_user(email="user@example.edu", roles=(STUDENT,), sub=None, display_name=None):
+    def _make_user(email="user@example.edu", roles=(DEVELOPER,), sub=None, display_name=None):
         counter["n"] += 1
         user = User(
             google_sub=sub or f"sub-{counter['n']}",

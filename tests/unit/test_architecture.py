@@ -9,7 +9,7 @@ import pytest
 
 APP = Path(__file__).resolve().parents[2] / "app"
 BLUEPRINTS = ("auth", "dashboard", "roles")
-ALLOWED_MODEL_NAMES_IN_ROUTES = {"STUDENT", "PROJECT_LEAD"}
+ALLOWED_MODEL_NAMES_IN_ROUTES = {"DEVELOPER", "PROJECT_LEAD", "ADMINISTRATOR"}
 HTTP_NAMES = {"render_template", "redirect", "request"}
 
 

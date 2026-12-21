@@ -79,6 +79,7 @@ def load_config(environ: Mapping[str, str] | None = None) -> dict:
         "GOOGLE_CLIENT_ID": env["GOOGLE_CLIENT_ID"].strip(),
         "GOOGLE_CLIENT_SECRET": env["GOOGLE_CLIENT_SECRET"].strip(),
         "PROJECT_LEAD_EMAILS": env.get("PROJECT_LEAD_EMAILS", ""),
+        "ADMIN_EMAILS": env.get("ADMIN_EMAILS", ""),
         "LOG_LEVEL": (env.get("LOG_LEVEL") or "INFO").strip().upper(),
     }
     config.update(session_settings(_as_bool(env.get("SESSION_COOKIE_SECURE"), True)))
@@ -97,6 +98,7 @@ class TestConfig:
     GOOGLE_CLIENT_ID = "test-client-id"
     GOOGLE_CLIENT_SECRET = "test-client-secret"
     PROJECT_LEAD_EMAILS = ""
+    ADMIN_EMAILS = ""
     LOG_LEVEL = "DEBUG"
     WTF_CSRF_ENABLED = False
     SERVER_NAME = "localhost"

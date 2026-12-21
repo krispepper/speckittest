@@ -29,6 +29,7 @@ def test_blank_required_variable_counts_as_missing():
 def test_defaults():
     config = load_config(VALID_ENV)
     assert config["PROJECT_LEAD_EMAILS"] == ""
+    assert config["ADMIN_EMAILS"] == ""
     assert config["SESSION_COOKIE_SECURE"] is True
     assert config["SESSION_COOKIE_HTTPONLY"] is True
     assert config["SESSION_COOKIE_SAMESITE"] == "Lax"

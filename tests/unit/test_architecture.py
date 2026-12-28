@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 APP = Path(__file__).resolve().parents[2] / "app"
-BLUEPRINTS = ("auth", "dashboard", "projects", "roles", "stories")
+BLUEPRINTS = ("auth", "dashboard", "people", "projects", "roles", "stories")
 ALLOWED_MODEL_NAMES_IN_ROUTES = {"DEVELOPER", "PROJECT_LEAD", "ADMINISTRATOR"}
 HTTP_NAMES = {"render_template", "redirect", "request"}
 

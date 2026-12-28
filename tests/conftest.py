@@ -247,6 +247,10 @@ class FakeGmail:
         self.send_answer = (200, {"id": "1"})  # either answer may be an exception instead
         self.before_send = lambda: None
 
+    def text(self, index=0):
+        """An accepted email's text, with the line endings used in Python instead of in email."""
+        return self.messages[index].get_content().replace("\r\n", "\n")
+
     def post(self, url, **kwargs):
         self.requests.append((url, kwargs))
         sending = "gmail" in url

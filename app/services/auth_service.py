@@ -27,6 +27,7 @@ from app.models import (
     RoleAssignment,
     User,
 )
+from app.services.people_service import accept_invitations
 
 logger = logging.getLogger(__name__)
 
@@ -122,6 +123,7 @@ def complete_login(claims: dict, now: datetime | None = None) -> LoginResult:
                 )
 
         db.session.flush()
+        joined = accept_invitations(user)
         roles = tuple(
             db.session.scalars(
                 select(Role)
@@ -140,5 +142,7 @@ def complete_login(claims: dict, now: datetime | None = None) -> LoginResult:
         logger.warning("login_denied reason=no_role user=%s", user.id)
         return LoginResult(LoginStatus.DENIED_NO_ROLE, user=user)
 
+    for project_id in joined:
+        logger.info("invitation_accepted user=%s project=%s", user.id, project_id)
     logger.info("login_ok user=%s roles=%s", user.id, ",".join(r.name for r in roles))
     return LoginResult(LoginStatus.OK, user=user, roles=roles)

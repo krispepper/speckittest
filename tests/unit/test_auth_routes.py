@@ -179,3 +179,70 @@ def test_logs_never_contain_tokens(client, fake_google, caplog):
     assert caplog.records, "expected login events to be logged"
     for secret in (FAKE_ACCESS_TOKEN, FAKE_ID_TOKEN, "GOCSPX", "test-client-secret"):
         assert secret not in text
+
+
+# --- 004 Email Invites: back to the project after login ----------------------------------------
+
+@pytest.fixture
+def project(make_user, make_project):
+    return make_project(make_user(email="lead@example.edu"), "Sprint Board")
+
+
+def _location(response):
+    assert response.status_code == 302
+    return response.headers["Location"].removeprefix("http://localhost")
+
+
+def test_invited_person_lands_on_the_project_once(client, fake_google, project, make_invitation):
+    make_invitation(project, "dev@example.edu")
+    assert _location(client.get(f"/projects/{project.id}")) == "/login"
+    assert _location(callback(client)) == f"/projects/{project.id}"
+    assert client.get(f"/projects/{project.id}").status_code == 200
+    client.post("/logout")
+    assert _location(callback(client)) == "/"
+
+
+def test_expired_session_also_returns_to_the_project(client, fake_google, project, make_member, make_user, login_as):
+    user = make_user(email="dev@example.edu", sub="google-sub-1")
+    make_member(project, user)
+    login_as(client, user, login_at=datetime.now(timezone.utc) - timedelta(days=8))
+    client.get(f"/projects/{project.id}")
+    assert _location(callback(client)) == f"/projects/{project.id}"
+
+
+@pytest.mark.parametrize("problem", ["cancelled", "failed"])
+def test_unsuccessful_login_keeps_the_project(client, fake_google, project, problem):
+    client.get(f"/projects/{project.id}")
+    if problem == "cancelled":
+        callback(client, error="access_denied")
+    else:
+        fake_google.token_error = RuntimeError("boom")
+        callback(client)
+        fake_google.token_error = None
+    assert _location(callback(client)) == f"/projects/{project.id}"
+
+
+def test_signing_in_with_another_address_shows_not_found(client, fake_google, project, make_invitation):
+    make_invitation(project, "invited@example.edu")
+    client.get(f"/projects/{project.id}")
+    response = client.get(_location(callback(client)))
+    missing = client.get("/projects/999999")
+    assert response.status_code == missing.status_code == 404 and response.data == missing.data
+
+
+def test_other_pages_and_posts_still_lead_to_the_landing_page(client, fake_google, project):
+    client.get(f"/projects/{project.id}/stories/new")
+    client.get("/projects/new")
+    client.post(f"/projects/{project.id}/invitations", data={"email": "x@example.edu"})
+    assert _location(callback(client)) == "/"
+
+
+def test_logging_out_forgets_the_project(client, fake_google, project):
+    client.get(f"/projects/{project.id}")
+    with client.session_transaction() as sess:
+        remembered = sess["next_project_id"]
+    callback(client)
+    with client.session_transaction() as sess:
+        sess["next_project_id"] = remembered
+    client.post("/logout")
+    assert _location(callback(client)) == "/"

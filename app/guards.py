@@ -7,13 +7,14 @@ from __future__ import annotations
 
 from functools import wraps
 
-from flask import abort, redirect, url_for
+from flask import abort, redirect, request, url_for
 
 from app.messages import flash_message
 from app.services.session_service import (
     SessionStatus,
     current_roles,
     end_session,
+    remember_project,
     validate_session,
 )
 
@@ -31,6 +32,9 @@ def login_required(view):
             flash_message("session_expired")
         elif status is SessionStatus.INVALID:
             end_session()
+        # Invitation emails link to the project page, so go back there after login (004 FR-010).
+        if request.method == "GET" and request.endpoint == "projects.show":
+            remember_project(request.view_args["project_id"])
         return redirect(url_for("auth.login"))
 
     return wrapped

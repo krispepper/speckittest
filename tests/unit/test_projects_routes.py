@@ -162,13 +162,6 @@ def test_project_text_is_escaped(lead_client, lead, make_project):
     assert "<b>Test" not in html and "<script>" not in html
 
 
-def test_invite_placeholder_does_nothing(lead_client, lead, make_project):
-    html = _html(lead_client.get(f"/projects/{make_project(lead).id}"))
-    assert " disabled" in re.search(r"<button[^>]*>\s*Invite people", html).group(0)
-    assert "isn't available yet" in html
-    assert "<form" not in html and "<input" not in html
-
-
 # --- US2: projects are private to their owner --------------------------------------------------
 
 @pytest.mark.parametrize("roles", [(DEVELOPER,), (DEVELOPER, PROJECT_LEAD), (ADMINISTRATOR, DEVELOPER)])
@@ -289,3 +282,59 @@ def test_each_listed_title_opens_its_story(lead_client, lead, make_project, make
 def test_project_without_stories_says_so(lead_client, lead, make_project):
     html = _html(lead_client.get(f"/projects/{make_project(lead).id}"))
     assert "There are no stories yet." in html and "Add story" in html
+
+
+# --- 004 Email Invites: the people section -----------------------------------------------------
+
+def test_owner_sees_an_invite_form(lead_client, lead, make_project):
+    project = make_project(lead)
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    assert f'action="/projects/{project.id}/invitations"' in html and 'name="csrf_token"' in html
+    assert 'value=""' in _tag(html, "email") and "aria-invalid" not in _tag(html, "email")
+    assert "No developers yet." in html and "Pending invitations" not in html
+    assert "isn't available yet" not in html
+
+
+def test_owner_sees_people_and_pending_invitations(
+    lead_client, lead, make_user, make_project, make_member, make_invitation
+):
+    project, other = make_project(lead), make_project(lead, "Other")
+    make_member(project, make_user(email="sam@example.edu", display_name="<b>Sam</b>"))
+    make_member(other, make_user(email="elsewhere@example.edu", display_name="Elsewhere"))
+    invitation = make_invitation(project, "new@example.edu")
+    make_invitation(other, "hidden@example.edu")
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    assert "&lt;b&gt;Sam&lt;/b&gt;" in html and "<b>Sam" not in html and "sam@example.edu" in html
+    assert "Pending invitations" in html and "new@example.edu" in html
+    assert f'action="/projects/{project.id}/invitations/{invitation.id}/send"' in html
+    assert 'aria-label="Send again to new@example.edu"' in html
+    assert "No developers yet." not in html and "Elsewhere" not in html and "hidden@example.edu" not in html
+
+
+@pytest.fixture
+def sam(make_user):
+    return make_user(email="sam@example.edu", display_name="Sam Developer")
+
+
+def test_developer_sees_the_project_but_nothing_private(
+    client, lead, sam, make_user, make_project, make_member, make_invitation, make_story, login_as
+):
+    project = make_project(lead, description="Plan work")
+    make_member(project, sam)
+    make_member(project, make_user(email="amy@example.edu", display_name="Amy Developer"))
+    make_invitation(project, "new@example.edu")
+    make_story(project, "Log in")
+    login_as(client, sam)
+    html = _html(client.get(f"/projects/{project.id}"))
+    for text in ("Plan work", "Lee Lead", "Log in", "Add story", "Sam Developer", "Amy Developer"):
+        assert text in html
+    assert "@example.edu" not in html and "Pending" not in html
+    assert "<form" not in html and "<button" not in html and "<input" not in html
+
+
+def test_developer_on_another_project_sees_not_found(client, lead, sam, make_project, make_member, login_as):
+    project = make_project(lead)
+    make_member(make_project(lead, "Other"), sam)
+    login_as(client, sam)
+    hidden, missing = client.get(f"/projects/{project.id}"), client.get("/projects/999999")
+    assert hidden.status_code == 404 and hidden.data == missing.data

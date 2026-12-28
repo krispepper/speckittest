@@ -72,7 +72,7 @@ Checked in `people_service`, in this order.
 | `resend(owner_id, project_id, invitation_id)` | `InviteResult`; `GONE` when it is no longer pending |
 | `cancel(owner_id, project_id, invitation_id)` | `CANCELLED`, `GONE`, `NOT_FOUND`, `FORBIDDEN` or `FAILED` |
 | `remove(owner_id, project_id, user_id)` | `REMOVED`, `GONE`, `NOT_FOUND`, `FORBIDDEN` or `FAILED` |
-| `accept_invitations(user)` | nothing; runs inside the caller's transaction and never commits |
+| `accept_invitations(user)` | the IDs of the projects joined, for the log; runs inside the caller's transaction and never commits |
 | `list_developers(project_id)` | developers in display-name order |
 | `list_pending(project_id)` | pending invitations, newest first |
 
@@ -87,7 +87,7 @@ Checked in `people_service`, in this order.
 
 | Function | Change |
 |---|---|
-| `mail_service.send(to, subject, text)` | New. Returns `SENT`, `FAILED` or `UNKNOWN` (research R2) |
+| `mail_service.send(to, subject, text, project_id)` | New. `project_id` is only for the log. Returns `SENT`, `FAILED` or `UNKNOWN` (research R2) |
 | `project_service.get_visible_project` | Owner **or** developer |
 | `project_service.list_visible_projects(user_id)` | Replaces `list_owned_projects`; newest first, each project once |
 | `project_page_service.load(user_id, project_id)` | New. Project, stories, developers, whether the user is the owner, and pending invitations for the owner only; `None` if not visible |

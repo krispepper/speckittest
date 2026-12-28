@@ -143,3 +143,24 @@ def test_users_without_lead_or_projects(client, make_user, login_as, roles):
 def test_page_title_covers_more_than_roles(client, make_user, login_as):
     login_as(client, make_user())
     assert "<title>Home · Sprint Board</title>" in _home(client)
+
+
+# --- 004 Email Invites -------------------------------------------------------------------------
+
+def test_joined_projects_are_listed(client, make_user, make_project, make_member, login_as):
+    owner, sam = make_user(email="lead@example.edu"), make_user(email="sam@example.edu")
+    project = make_project(owner, "Joined")
+    make_project(owner, "Not joined")
+    make_member(project, sam)
+    login_as(client, sam)
+    page = _home(client)
+    assert f'<a href="/projects/{project.id}">Joined</a>' in page and "Not joined" not in page
+    assert "You're not on any projects yet." not in page and CREATE_LINK not in page
+
+
+def test_project_lead_who_only_joined_projects(client, make_user, make_project, make_member, login_as):
+    lead = make_user(email="lead2@example.edu", roles=(DEVELOPER, PROJECT_LEAD))
+    make_member(make_project(make_user(), "Joined"), lead)
+    login_as(client, lead)
+    page = _home(client)
+    assert ">Joined</a>" in page and CREATE_LINK in page and LEAD_EMPTY not in page

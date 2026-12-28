@@ -121,12 +121,12 @@ def create_project(
     return CreateResult(CreateStatus.CREATED, project_id=project_id)
 
 
-def list_owned_projects(user_id: int) -> list[Project]:
-    """Every project ``user_id`` owns, newest first (FR-009)."""
+def list_visible_projects(user_id: int) -> list[Project]:
+    """Every project ``user_id`` owns or is on, newest first, each once (004 FR-012)."""
     return list(
         db.session.scalars(
             select(Project)
-            .where(Project.owner_user_id == user_id)
+            .where(_visible_to(user_id))
             .order_by(Project.created_at.desc(), Project.id.desc())
         )
     )

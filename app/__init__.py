@@ -45,6 +45,7 @@ def create_app(config: Mapping | type | None = None) -> Flask:
     from app import models  # noqa: F401
     from app.auth import bp as auth_bp
     from app.dashboard import bp as dashboard_bp
+    from app.people import bp as people_bp
     from app.projects import bp as projects_bp
     from app.roles import bp as roles_bp
     from app.stories import bp as stories_bp
@@ -54,6 +55,7 @@ def create_app(config: Mapping | type | None = None) -> Flask:
     app.register_blueprint(roles_bp)
     app.register_blueprint(projects_bp)
     app.register_blueprint(stories_bp)
+    app.register_blueprint(people_bp)
 
     _register_error_handlers(app)
     return app

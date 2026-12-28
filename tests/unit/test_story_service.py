@@ -9,7 +9,12 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.extensions import db
 from app.models import Story
 from app.services import story_service
-from app.services.story_service import CreateStatus, create_story, list_project_stories
+from app.services.story_service import (
+    CreateStatus,
+    create_story,
+    get_project_story,
+    list_project_stories,
+)
 
 
 @pytest.fixture
@@ -200,3 +205,15 @@ def test_list_does_not_load_descriptions(project, make_story):
     project_id = project.id
     db.session.expunge_all()
     assert "description" in inspect(list_project_stories(project_id)[0]).unloaded
+
+
+# --- get_project_story -------------------------------------------------------------------------
+
+def test_story_is_found_only_through_its_project_by_someone_who_can_see_it(
+    project, make_user, make_project, make_story
+):
+    owner_id, story = project.owner_user_id, make_story(project)
+    assert get_project_story(owner_id, project.id, story.id) == story
+    assert get_project_story(owner_id, project.id, story.id + 1) is None
+    assert get_project_story(owner_id, make_project(project.owner, "Other").id, story.id) is None
+    assert get_project_story(make_user(email="other@example.edu").id, project.id, story.id) is None

@@ -275,3 +275,17 @@ def test_story_is_still_listed_after_logging_back_in(lead_client, lead, make_pro
     assert lead_client.get(f"/projects/{project.id}").status_code == 302
     login_as(lead_client, lead)
     assert _listed(_html(lead_client.get(f"/projects/{project.id}"))) == ["Log in Not estimated"]
+
+
+def test_each_listed_title_opens_its_story(lead_client, lead, make_project, make_story):
+    project = make_project(lead)
+    stories = [make_story(project, "Log in"), make_story(project, "Log out")]
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    for story in stories:
+        assert f'<a href="/projects/{project.id}/stories/{story.id}">{story.title}</a>' in html
+    assert "There are no stories yet." not in html
+
+
+def test_project_without_stories_says_so(lead_client, lead, make_project):
+    html = _html(lead_client.get(f"/projects/{make_project(lead).id}"))
+    assert "There are no stories yet." in html and "Add story" in html

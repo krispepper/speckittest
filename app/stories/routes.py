@@ -8,7 +8,12 @@ from app.guards import login_required
 from app.messages import flash_message, message_text
 from app.services.project_service import get_visible_project
 from app.services.session_service import current_user_id
-from app.services.story_service import POINTS_CHOICES, CreateStatus, create_story
+from app.services.story_service import (
+    POINTS_CHOICES,
+    CreateStatus,
+    create_story,
+    get_project_story,
+)
 from app.stories import bp
 
 FIELDS = ("title", "description", "points")
@@ -65,3 +70,12 @@ def create(project_id):
     elif result.status is CreateStatus.FAILED:
         flash_message("story_save_failed")
     return _render_form(project_id, project_name, form_token, values, result.errors)
+
+
+@bp.get("/<int(max=2147483647):story_id>")
+@login_required
+def show(project_id, story_id):
+    story = get_project_story(current_user_id(), project_id, story_id)
+    if story is None:
+        abort(404)
+    return render_template("stories/show.html", story=story)

@@ -19,9 +19,11 @@
   {% if stories %}
     <ul class="stories">
       {% for story in stories %}
-        <li>{{ story.title }} <span class="hint">{{ points_text(story.points) }}</span></li>
+        <li><a href="{{ url_for('stories.show', project_id=project.id, story_id=story.id) }}">{{ story.title }}</a> <span class="hint">{{ points_text(story.points) }}</span></li>
       {% endfor %}
     </ul>
+  {% else %}
+    <p>There are no stories yet.</p>
   {% endif %}
   <p><a href="{{ url_for('stories.new', project_id=project.id) }}">Add story</a></p>
 

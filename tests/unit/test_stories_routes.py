@@ -1,5 +1,6 @@
 import re
 import uuid
+from datetime import datetime, timezone
 
 import pytest
 from flask import url_for
@@ -191,3 +192,42 @@ def test_owner_without_lead_can_still_add_a_story(client, make_user, make_projec
     assert client.get(f"{_stories_url(project)}/new").status_code == 200
     assert _post(client, project).status_code == 302
     assert _count() == 1
+
+
+# --- US2: view a story -------------------------------------------------------------------------
+
+def test_story_page_shows_every_detail(owner_client, project, make_user, make_story):
+    creator = make_user(email="sam@example.edu", display_name="Sam Creator")
+    story = make_story(
+        project, "Log in", "First line\nSecond line", 5, creator,
+        created_at=datetime(2026, 12, 5, 23, 30, tzinfo=timezone.utc),
+    )
+    response = owner_client.get(f"{_stories_url(project)}/{story.id}")
+    html = _html(response)
+    assert response.status_code == 200
+    for text in ("Log in", "First line\nSecond line", "5 points", "Sam Creator", "5 December 2026 (UTC)"):
+        assert text in html
+    assert f'<a href="/projects/{project.id}">Sprint Board</a>' in html
+    assert str(story.form_token) not in html
+
+
+def test_story_page_without_description_or_points(owner_client, project, make_story):
+    html = _html(owner_client.get(f"{_stories_url(project)}/{make_story(project).id}"))
+    assert "Not estimated" in html and "None" not in html and "user-text" not in html
+
+
+def test_story_text_is_escaped(owner_client, project, make_story):
+    story = make_story(project, "<b>Test</b>", "<script>x</script>")
+    html = _html(owner_client.get(f"{_stories_url(project)}/{story.id}"))
+    assert "&lt;b&gt;Test&lt;/b&gt;" in html and "&lt;script&gt;" in html
+    assert "<b>Test" not in html and "<script>" not in html
+
+
+def test_story_under_another_project_is_not_found(owner_client, project, owner, make_project, make_story):
+    story, other = make_story(project), make_project(owner, "Other")
+    assert owner_client.get(f"{_stories_url(other)}/{story.id}").status_code == 404
+
+
+@pytest.mark.parametrize("story_id", ["abc", "0", "999", "2147483648"])
+def test_missing_or_impossible_story_is_not_found(owner_client, project, story_id):
+    assert owner_client.get(f"{_stories_url(project)}/{story_id}").status_code == 404

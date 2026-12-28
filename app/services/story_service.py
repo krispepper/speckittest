@@ -9,7 +9,7 @@ from dataclasses import dataclass, field
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import load_only
+from sqlalchemy.orm import joinedload, load_only
 
 from app.extensions import db
 from app.models import Story
@@ -132,4 +132,15 @@ def list_project_stories(project_id: int) -> list[Story]:
             .where(Story.project_id == project_id)
             .order_by(Story.created_at.desc(), Story.id.desc())
         )
+    )
+
+
+def get_project_story(user_id: int, project_id: int, story_id: int) -> Story | None:
+    """The story, or None when it isn't in this project or the user can't see the project (FR-012)."""
+    if get_visible_project(user_id, project_id) is None:
+        return None
+    return db.session.scalar(
+        select(Story)
+        .options(joinedload(Story.creator), joinedload(Story.project))
+        .where(Story.id == story_id, Story.project_id == project_id)
     )

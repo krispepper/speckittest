@@ -7,9 +7,11 @@ Uses a disposable database: the schema is created by the migration and dropped a
 from __future__ import annotations
 
 import os
+import threading
 from datetime import datetime, timezone
 
 import pytest
+from flask import current_app
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 from flask_migrate import downgrade, upgrade
@@ -19,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 from app import create_app
 from app.config import TestConfig, engine_options_for, normalize_database_url
 from app.extensions import db
+from app.services.project_service import CreateStatus, create_project, get_visible_project
 
 pytestmark = pytest.mark.integration
 
@@ -121,3 +124,57 @@ def test_on_delete_rules(pg):
     assert _sql(pg, "SELECT granted_by_user_id FROM role_assignments WHERE user_id = :g", g=grantee).scalar() is None
     assert _sql(pg, "SELECT created_by_user_id FROM roles WHERE name = 'mentor'").scalar() is None
     assert _sql(pg, "SELECT created_by_user_id FROM users WHERE id = :g", g=grantee).scalar() is None
+
+
+# --- 002 Create Project ------------------------------------------------------------------------
+
+INSERT_PROJECT = (
+    "INSERT INTO projects (owner_user_id, name, name_key, sprint_length_weeks) "
+    "VALUES (:owner, :name, :key, :weeks)"
+)
+
+
+def test_project_constraints(pg):
+    first, second = _add_user(pg, "s1", "a@example.edu"), _add_user(pg, "s2", "b@example.edu")
+    valid = {"owner": first, "name": "Board", "key": "board", "weeks": 2}
+    _sql(pg, INSERT_PROJECT, **valid)
+    _sql(pg, INSERT_PROJECT, **{**valid, "owner": second})  # another owner may reuse the name
+    pg.commit()
+    _fails(pg, INSERT_PROJECT, **{**valid, "name": "BOARD"})
+    for bad in ({"name": ""}, {"weeks": 0}, {"weeks": 53}, {"weeks": None}, {"owner": None}, {"owner": 999999}):
+        _fails(pg, INSERT_PROJECT, **{**valid, "key": "other", **bad})
+    _fails(pg, "DELETE FROM users WHERE id = :u", u=first)
+
+
+def test_longest_names_fit(pg):
+    owner = _add_user(pg, "s1", "a@example.edu")
+    pg.commit()
+    # Each of these characters becomes three in the comparison key.
+    result = create_project(owner, "\u0390" * 100, "x" * 1000, "52")
+    assert result.status is CreateStatus.CREATED
+    project = get_visible_project(owner, result.project_id)
+    assert len(project.name) == 100 and project.created_at_utc.utcoffset().total_seconds() == 0
+
+
+def test_simultaneous_submissions_create_one_project(pg):
+    owner = _add_user(pg, "s1", "a@example.edu")
+    pg.commit()
+    app, barrier, results = current_app._get_current_object(), threading.Barrier(8), []
+
+    def submit():
+        with app.app_context():
+            barrier.wait()
+            results.append(create_project(owner, "Same name", "", "2"))
+
+    threads = [threading.Thread(target=submit) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    created = [r for r in results if r.status is CreateStatus.CREATED]
+    assert len(results) == 8 and len(created) == 1
+    others = [r for r in results if r is not created[0]]
+    assert all(r.errors == {"name": "project_name_taken"} for r in others)
+    assert {r.existing_project_id for r in others} == {created[0].project_id}
+    assert _sql(pg, "SELECT count(*) FROM projects").scalar() == 1

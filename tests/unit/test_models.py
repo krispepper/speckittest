@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from alembic.autogenerate import compare_metadata
@@ -159,6 +159,13 @@ def test_project_name_key_is_unique_per_owner(make_user):
     db.session.add(_project(first.id, name="SPRINT BOARD"))
     with pytest.raises(IntegrityError):
         db.session.commit()
+
+
+def test_project_created_at_is_shown_in_utc():
+    five_hours_behind = timezone(timedelta(hours=-5))
+    project = Project(created_at=datetime(2026, 12, 28, 21, 0, tzinfo=five_hours_behind))
+    assert project.created_at_utc == datetime(2026, 12, 29, 2, 0, tzinfo=timezone.utc)
+    assert project.created_at_utc.day == 29
 
 
 def test_deleting_a_project_owner_is_restricted(make_user):

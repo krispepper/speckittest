@@ -63,7 +63,7 @@ As a user, I want every form, button, and message to look and behave the same wa
 
 ### Edge Cases
 
-- **Very long names, titles, and email addresses**: Wrap inside their area without overlapping anything or making the page scroll sideways.
+- **Very long names, titles, and email addresses**: Wrap inside their area without overlapping anything or making the page scroll sideways. The account name in the top bar is cut after two lines; the landing page shows it in full.
 - **Long lists**: A project with 300 stories, or a user with 50 projects, stays readable.
 - **Phone-sized screens**: Areas shown side by side on a computer are stacked, with stories before details and people.
 - **Zoomed or enlarged text**: At 200% zoom, everything can still be read and used.

@@ -9,7 +9,7 @@ from freezegun import freeze_time
 
 from app.extensions import db
 from app.messages import message_text
-from app.models import DEVELOPER, PROJECT_LEAD, Story
+from app.models import DEVELOPER, PROJECT_LEAD, InvitationEmail, ProjectInvitation, ProjectMember, Story
 
 
 @pytest.fixture
@@ -98,3 +98,38 @@ def test_story_form_without_csrf_token_is_rejected(csrf_client, lead, make_proje
     login_as(csrf_client, lead)
     assert _submit_story(csrf_client, make_project(lead)).status_code == 400
     assert db.session.query(Story).count() == 0
+
+
+# --- 004 Email Invites: every people route -----------------------------------------------------
+
+@pytest.fixture
+def people_paths(lead, make_user, make_project, make_member, make_invitation):
+    project, sam = make_project(lead), make_user(email="sam@example.edu")
+    make_member(project, sam)
+    invitation = make_invitation(project, "new@example.edu")
+    return [
+        f"/projects/{project.id}/{path}"
+        for path in ("invitations", f"invitations/{invitation.id}/send",
+                     f"invitations/{invitation.id}/cancel", f"developers/{sam.id}/remove")
+    ]
+
+
+def _people_unchanged():
+    counts = [db.session.query(model).count() for model in (ProjectMember, ProjectInvitation, InvitationEmail)]
+    return counts == [1, 1, 0]
+
+
+@pytest.mark.parametrize("login_age", [None, timedelta(days=7, seconds=1)], ids=["no session", "expired"])
+def test_people_routes_without_a_valid_session_go_to_login(csrf_client, lead, people_paths, login_as, login_age):
+    for path in people_paths:
+        if login_age:
+            login_as(csrf_client, lead, login_at=datetime.now(timezone.utc) - login_age)
+        _assert_sent_to_login_as_expired(csrf_client, csrf_client.post(path, data={"email": "x@example.edu"}))
+    assert _people_unchanged()
+
+
+def test_people_routes_without_csrf_token_are_rejected(csrf_client, lead, people_paths, login_as):
+    login_as(csrf_client, lead)
+    for path in people_paths:
+        assert csrf_client.post(path, data={"email": "x@example.edu"}).status_code == 400
+    assert _people_unchanged()

@@ -7,16 +7,20 @@ from freezegun import freeze_time
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
-from app.models import ADMINISTRATOR, InvitationEmail, ProjectInvitation, ProjectMember
+from app.models import ADMINISTRATOR, InvitationEmail, ProjectInvitation, ProjectMember, Story
 from app.services import people_service
 from app.services.people_service import (
     EmailStatus,
     PeopleStatus,
+    accept_invitations,
+    cancel,
     invite,
     list_developers,
     list_pending,
+    remove,
     resend,
 )
+from app.services.project_service import get_visible_project
 
 NOW = datetime(2026, 12, 28, 12, 0, tzinfo=timezone.utc)
 
@@ -296,3 +300,74 @@ def test_resend_when_the_person_joins_at_that_moment(fake_gmail, project, sam, m
     monkeypatch.setattr(people_service, "invite", join_first)
     assert resend(project.owner_user_id, project.id, invitation.id).status is PeopleStatus.GONE
     assert fake_gmail.requests == []
+
+
+# --- cancel and remove -------------------------------------------------------------------------
+
+def test_cancel_works_once_and_ends_the_invitation(project, make_invitation, make_user, caplog):
+    invitation_id = make_invitation(project, "new@example.edu").id
+    with caplog.at_level(logging.INFO, logger="app"):
+        assert cancel(project.owner_user_id, project.id, invitation_id) is PeopleStatus.CANCELLED
+    assert cancel(project.owner_user_id, project.id, invitation_id) is PeopleStatus.GONE
+    assert f"project={project.id} invitation={invitation_id}" in caplog.text
+    assert "new@example.edu" not in caplog.text
+    late = make_user(email="new@example.edu")
+    assert accept_invitations(late) == [] and get_visible_project(late.id, project.id) is None
+
+
+def test_cancel_only_affects_a_pending_invitation_of_that_project(
+    project, owner, sam, make_project, make_invitation
+):
+    elsewhere = make_invitation(make_project(owner, "Other"), "new@example.edu")
+    accepted_id = make_invitation(project, sam.email).id
+    accept_invitations(sam)
+    db.session.commit()
+    for invitation_id in (elsewhere.id, accepted_id):
+        assert cancel(owner.id, project.id, invitation_id) is PeopleStatus.GONE
+    assert _members(project) == [sam.id] and db.session.query(ProjectInvitation).count() == 1
+
+
+def test_remove_ends_access_and_keeps_stories(project, owner, sam, make_project, make_member, make_story, caplog):
+    other = make_project(owner, "Other")
+    make_member(project, sam)
+    make_member(other, sam)
+    make_story(project, "By Sam", creator=sam)
+    with caplog.at_level(logging.INFO, logger="app"):
+        assert remove(owner.id, project.id, sam.id) is PeopleStatus.REMOVED
+    assert remove(owner.id, project.id, sam.id) is PeopleStatus.GONE
+    assert f"developer_removed owner={owner.id} project={project.id} user={sam.id}" in caplog.text
+    assert get_visible_project(sam.id, project.id) is None and _members(other) == [sam.id]
+    assert db.session.query(Story).one().creator == sam
+
+
+def test_people_can_be_invited_again(fake_gmail, project, owner, sam, make_member, make_invitation):
+    make_member(project, sam)
+    remove(owner.id, project.id, sam.id)
+    cancel(owner.id, project.id, make_invitation(project, "new@example.edu").id)
+    assert _invite(project, sam.email).status is PeopleStatus.ADDED
+    assert _invite(project, "new@example.edu").status is PeopleStatus.INVITED
+
+
+def test_owner_cannot_be_removed(project, owner):
+    assert remove(owner.id, project.id, owner.id) is PeopleStatus.GONE
+    assert get_visible_project(owner.id, project.id) == project
+
+
+def test_only_the_owner_can_cancel_or_remove(project, sam, make_user, make_member, make_invitation):
+    make_member(project, sam)
+    invitation, stranger = make_invitation(project, "new@example.edu"), make_user(email="x@example.edu")
+    for user, status in ((sam, PeopleStatus.FORBIDDEN), (stranger, PeopleStatus.NOT_FOUND)):
+        assert cancel(user.id, project.id, invitation.id) is status
+        assert remove(user.id, project.id, sam.id) is status
+    assert _members(project) == [sam.id] and _pending(project) == ["new@example.edu"]
+
+
+def test_cancel_and_remove_database_error(project, sam, make_member, make_invitation, monkeypatch):
+    make_member(project, sam)
+    owner_id, project_id, invitation_id = project.owner_user_id, project.id, make_invitation(project, "n@example.edu").id
+    sam_id = sam.id
+    with monkeypatch.context() as patch:
+        patch.setattr(db.session, "commit", _boom(SQLAlchemyError("db down")))
+        assert cancel(owner_id, project_id, invitation_id) is PeopleStatus.FAILED
+        assert remove(owner_id, project_id, sam_id) is PeopleStatus.FAILED
+    assert _members(project) == [sam_id] and _pending(project) == ["n@example.edu"]

@@ -33,7 +33,9 @@ class PeopleStatus(enum.Enum):
     ADDED = "added"
     INVITED = "invited"
     INVALID = "invalid"  # see InviteResult.error
-    GONE = "gone"
+    CANCELLED = "cancelled"
+    REMOVED = "removed"
+    GONE = "gone"  # no longer pending, or not on the project
     NOT_FOUND = "not_found"
     FORBIDDEN = "forbidden"
     FAILED = "failed"
@@ -82,8 +84,12 @@ def _owned_project(user_id: int, project_id: int) -> tuple[Project | None, Peopl
 
 
 def _lock(user_id: int) -> None:
-    """Make an owner's invitations wait for each other, so the limits hold (research R4)."""
-    db.session.execute(select(User.id).where(User.id == user_id).with_for_update())
+    """Make an owner's changes wait for each other, so the limits hold (research R4).
+
+    ``key_share`` keeps the lock from blocking logins that add members and so refer to this row. A full
+    lock could deadlock with someone accepting an invitation.
+    """
+    db.session.execute(select(User.id).where(User.id == user_id).with_for_update(key_share=True))
 
 
 # --- The email ---------------------------------------------------------------------------------
@@ -244,6 +250,46 @@ def resend(owner_id: int, project_id: int, invitation_id: int) -> InviteResult:
     if result.status is PeopleStatus.INVALID:  # they joined a moment ago
         return InviteResult(PeopleStatus.GONE)
     return result
+
+
+# --- Undoing -----------------------------------------------------------------------------------
+
+def _undo(owner_id: int, project_id: int, statement, done: PeopleStatus) -> PeopleStatus:
+    """Run one conditional delete for the owner, so competing requests can't both succeed."""
+    try:
+        _, refused = _owned_project(owner_id, project_id)
+        if refused:
+            return refused
+        _lock(owner_id)
+        deleted = db.session.execute(statement).rowcount
+        db.session.commit()
+    except SQLAlchemyError as exc:
+        return _failed(owner_id, project_id, exc)
+    return done if deleted else PeopleStatus.GONE
+
+
+def cancel(owner_id: int, project_id: int, invitation_id: int) -> PeopleStatus:
+    """Cancel a pending invitation."""
+    statement = delete(ProjectInvitation).where(
+        ProjectInvitation.id == invitation_id, ProjectInvitation.project_id == project_id
+    )
+    status = _undo(owner_id, project_id, statement, PeopleStatus.CANCELLED)
+    if status is PeopleStatus.CANCELLED:
+        logger.info(
+            "invitation_cancelled owner=%s project=%s invitation=%s", owner_id, project_id, invitation_id
+        )
+    return status
+
+
+def remove(owner_id: int, project_id: int, user_id: int) -> PeopleStatus:
+    """Take a developer off the project. Their stories stay."""
+    statement = delete(ProjectMember).where(
+        ProjectMember.project_id == project_id, ProjectMember.user_id == user_id
+    )
+    status = _undo(owner_id, project_id, statement, PeopleStatus.REMOVED)
+    if status is PeopleStatus.REMOVED:
+        logger.info("developer_removed owner=%s project=%s user=%s", owner_id, project_id, user_id)
+    return status
 
 
 # --- Joining at login --------------------------------------------------------------------------

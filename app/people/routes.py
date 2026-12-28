@@ -16,6 +16,16 @@ INVITE_MESSAGES = {
     (PeopleStatus.INVITED, EmailStatus.TOO_SOON): "invite_too_soon",
     (PeopleStatus.INVITED, EmailStatus.DAILY_LIMIT): "invite_daily_limit",
 }
+CANCEL_MESSAGES = {
+    PeopleStatus.CANCELLED: "invitation_cancelled",
+    PeopleStatus.GONE: "invitation_gone",
+    PeopleStatus.FAILED: "people_change_failed",
+}
+REMOVE_MESSAGES = {
+    PeopleStatus.REMOVED: "developer_removed",
+    PeopleStatus.GONE: "developer_gone",
+    PeopleStatus.FAILED: "people_change_failed",
+}
 
 
 def _stop_if_refused(status):
@@ -61,3 +71,19 @@ def send_again(project_id, invitation_id):
     if result.status is PeopleStatus.FAILED:
         return _back_to_project(project_id, "people_change_failed")
     return _back_to_project(project_id, _invite_message(result))
+
+
+@bp.post("/invitations/<int(max=2147483647):invitation_id>/cancel")
+@login_required
+def cancel(project_id, invitation_id):
+    status = people_service.cancel(current_user_id(), project_id, invitation_id)
+    _stop_if_refused(status)
+    return _back_to_project(project_id, CANCEL_MESSAGES[status])
+
+
+@bp.post("/developers/<int(max=2147483647):user_id>/remove")
+@login_required
+def remove(project_id, user_id):
+    status = people_service.remove(current_user_id(), project_id, user_id)
+    _stop_if_refused(status)
+    return _back_to_project(project_id, REMOVE_MESSAGES[status])

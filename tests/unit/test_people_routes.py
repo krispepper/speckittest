@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
 from app.messages import message_text
-from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, InvitationEmail, ProjectInvitation, ProjectMember
+from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, InvitationEmail, ProjectInvitation, ProjectMember, Story
 
 
 @pytest.fixture
@@ -162,7 +162,12 @@ def test_sending_again_database_error(fake_gmail, owner_client, project, make_in
 
 # --- Access to every route ---------------------------------------------------------------------
 
-PATHS = ["invitations", "invitations/{invitation}/send"]
+PATHS = [
+    "invitations",
+    "invitations/{invitation}/send",
+    "invitations/{invitation}/cancel",
+    "developers/{user}/remove",
+]
 
 
 @pytest.fixture
@@ -200,3 +205,42 @@ def test_anonymous_is_redirected_to_login(fake_gmail, client, project, paths):
         response = client.post(f"/projects/{project.id}/{path}", data={"email": "x@example.edu"})
         assert response.status_code == 302 and response.headers["Location"].endswith("/login")
     assert _nothing_changed() and fake_gmail.requests == []
+
+
+# --- US4: cancel and remove --------------------------------------------------------------------
+
+def test_cancelling(owner_client, project, make_invitation):
+    path = f"invitations/{make_invitation(project, 'new@example.edu').id}/cancel"
+    html = _shown_after(owner_client, _act(owner_client, project, path), project)
+    assert message_text("invitation_cancelled") in html and "new@example.edu" not in html
+    assert message_text("invitation_gone") in _shown_after(owner_client, _act(owner_client, project, path), project)
+
+
+def test_removing(owner_client, project, sam, make_member):
+    make_member(project, sam)
+    path = f"developers/{sam.id}/remove"
+    html = _shown_after(owner_client, _act(owner_client, project, path), project)
+    assert message_text("developer_removed") in html and "Sam Developer" not in html
+    assert message_text("developer_gone") in _shown_after(owner_client, _act(owner_client, project, path), project)
+
+
+@pytest.mark.parametrize("path", ["invitations/{invitation}/cancel", "developers/{user}/remove"])
+def test_undo_database_error(owner_client, project, sam, make_member, make_invitation, monkeypatch, path):
+    make_member(project, sam)
+    path = path.format(invitation=make_invitation(project, "new@example.edu").id, user=sam.id)
+    _break_commit(monkeypatch)
+    assert message_text("people_change_failed") in _shown_after(
+        owner_client, _act(owner_client, project, path), project
+    )
+
+
+def test_removed_developer_loses_access_at_once(app, owner_client, project, sam, make_member, login_as):
+    make_member(project, sam)
+    sam_client = app.test_client()
+    login_as(sam_client, sam)
+    form = _html(sam_client.get(f"/projects/{project.id}/stories/new"))
+    token = re.search(r'name="form_token" value="([^"]+)"', form).group(1)
+    _act(owner_client, project, f"developers/{sam.id}/remove")
+    assert sam_client.get(f"/projects/{project.id}").status_code == 404
+    late = sam_client.post(f"/projects/{project.id}/stories", data={"title": "Late", "form_token": token})
+    assert late.status_code == 404 and db.session.query(Story).count() == 0

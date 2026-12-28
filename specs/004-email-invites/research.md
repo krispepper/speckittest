@@ -79,6 +79,8 @@ documentation and have not been tried.
   - The person is added even if sending fails, as FR-007 requires.
   - The lock is needed (**Verified** on Postgres): with 49 emails already sent, 12 simultaneous requests
     without it were all allowed. With it, exactly one was.
+  - The lock is `FOR NO KEY UPDATE`. A full `FOR UPDATE` lock deadlocked with a login that was accepting an
+    invitation (**Verified** during implementation), because adding a member refers to the owner's row.
   - Only the owner can invite, so locking the owner's row covers both limits.
   - A separate table keeps the one-minute limit working when an invitation is cancelled and sent again,
     or a developer is removed and invited again.

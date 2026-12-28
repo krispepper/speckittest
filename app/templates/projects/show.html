@@ -32,7 +32,11 @@
   {% if page.developers %}
     <ul class="people">
       {% for developer in page.developers %}
-        <li>{{ developer.display_name }}{% if page.is_owner %} <span class="hint">{{ developer.email }}</span>{% endif %}</li>
+        <li>{{ developer.display_name }}{% if page.is_owner %} <span class="hint">{{ developer.email }}</span>
+          <form class="inline" method="post" action="{{ url_for('people.remove', project_id=project.id, user_id=developer.user_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" aria-label="Remove {{ developer.display_name }} from the project">Remove</button>
+          </form>{% endif %}</li>
       {% endfor %}
     </ul>
   {% else %}
@@ -48,6 +52,10 @@
             <form class="inline" method="post" action="{{ url_for('people.send_again', project_id=project.id, invitation_id=invitation.id) }}">
               <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" aria-label="Send again to {{ invitation.email }}">Send again</button>
+            </form>
+            <form class="inline" method="post" action="{{ url_for('people.cancel', project_id=project.id, invitation_id=invitation.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" aria-label="Cancel the invitation to {{ invitation.email }}">Cancel</button>
             </form>
           </li>
         {% endfor %}

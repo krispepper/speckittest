@@ -22,6 +22,10 @@ from sqlalchemy.exc import IntegrityError
 from app import create_app
 from app.config import TestConfig, engine_options_for, normalize_database_url
 from app.extensions import db
+from app.services import people_service
+from app.services.auth_service import LoginStatus, complete_login
+from app.services.mail_service import SendResult
+from app.services.people_service import EmailStatus, PeopleStatus
 from app.services.project_service import CreateStatus, create_project, get_visible_project
 from app.services.story_service import CreateStatus as StoryStatus
 from app.services.story_service import create_story, get_project_story
@@ -244,3 +248,132 @@ def test_simultaneous_submissions_create_one_story(pg):
     assert [r.status for r in results] == [StoryStatus.CREATED] * 8
     assert len({r.story_id for r in results}) == 1
     assert _sql(pg, "SELECT count(*) FROM stories").scalar() == 1
+
+
+# --- 004 Email Invites -------------------------------------------------------------------------
+
+@pytest.fixture
+def sent(monkeypatch):
+    """Addresses emailed. No integration test contacts Google."""
+    addresses = []
+
+    def fake_send(to, subject, text, project_id):
+        addresses.append(to)
+        return SendResult.SENT
+
+    monkeypatch.setattr(people_service, "send", fake_send)
+    return addresses
+
+
+def _together(*calls):
+    """Run the calls at the same moment, each with its own connection."""
+    app, barrier, results = current_app._get_current_object(), threading.Barrier(len(calls)), [None] * len(calls)
+
+    def run(index, call):
+        with app.app_context():
+            barrier.wait()
+            results[index] = call()
+
+    threads = [threading.Thread(target=run, args=item) for item in enumerate(calls)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    return results
+
+
+def _count(session, table):
+    session.rollback()
+    return _sql(session, f"SELECT count(*) FROM {table}").scalar()
+
+
+def test_people_constraints(pg):
+    owner, sam, helper = (_add_user(pg, s, f"{s}@example.edu") for s in ("owner", "sam", "helper"))
+    project = _add_project(pg, owner)
+    member = "INSERT INTO project_members (project_id, user_id, added_by_user_id) VALUES (:p, :u, :by)"
+    invitation = "INSERT INTO project_invitations (project_id, email, invited_by_user_id) VALUES (:p, :e, :by)"
+    email = ("INSERT INTO invitation_emails (project_id, sender_user_id, email, claimed_at) "
+             "VALUES (:p, :u, 'n@example.edu', now())")
+    _sql(pg, member, p=project, u=sam, by=helper)
+    _sql(pg, invitation, p=project, e="n@example.edu", by=owner)
+    _sql(pg, email, p=project, u=owner)
+    pg.commit()
+    _fails(pg, member, p=project, u=sam, by=owner)
+    _fails(pg, invitation, p=project, e="n@example.edu", by=owner)
+    _fails(pg, "DELETE FROM users WHERE id = :u", u=helper)
+    _sql(pg, "DELETE FROM users WHERE id = :u", u=sam)
+    pg.commit()
+    assert _count(pg, "project_members") == 0
+    _sql(pg, "DELETE FROM projects WHERE id = :p", p=project)
+    pg.commit()
+    assert _count(pg, "project_invitations") == _count(pg, "invitation_emails") == 0
+
+
+@pytest.mark.parametrize("has_account", [True, False])
+def test_simultaneous_invitations_of_one_person(pg, sent, has_account):
+    owner = _add_user(pg, "owner", "owner@example.edu")
+    project = _add_project(pg, owner)
+    if has_account:
+        _add_user(pg, "sam", "sam@example.edu")
+    pg.commit()
+    results = _together(*[lambda: people_service.invite(owner, project, "sam@example.edu")] * 8)
+    assert sent == ["sam@example.edu"]
+    assert _count(pg, "project_members" if has_account else "project_invitations") == 1
+    assert _count(pg, "project_invitations" if has_account else "project_members") == 0
+    others = [r for r in results if r.email_status is not EmailStatus.SENT]
+    assert len(others) == 7
+    if has_account:
+        assert {r.error for r in others} == {"invite_already_member"}
+    else:
+        assert {(r.status, r.email_status) for r in others} == {(PeopleStatus.INVITED, EmailStatus.TOO_SOON)}
+
+
+def test_simultaneous_invitations_respect_the_daily_limit(pg, sent):
+    owner = _add_user(pg, "owner", "owner@example.edu")
+    project = _add_project(pg, owner)
+    for n in range(49):
+        _sql(pg, "INSERT INTO invitation_emails (project_id, sender_user_id, email, claimed_at) "
+                 "VALUES (:p, :u, :e, now())", p=project, u=owner, e=f"old{n}@example.edu")
+    pg.commit()
+    results = _together(
+        *[lambda n=n: people_service.invite(owner, project, f"new{n}@example.edu") for n in range(8)]
+    )
+    assert {r.status for r in results} == {PeopleStatus.INVITED} and _count(pg, "project_invitations") == 8
+    assert len(sent) == 1
+    assert [r.email_status for r in results].count(EmailStatus.DAILY_LIMIT) == 7
+
+
+def test_cancellation_and_login_never_both_succeed(pg, sent):
+    owner = _add_user(pg, "owner", "owner@example.edu")
+    project = _add_project(pg, owner)
+    pg.commit()
+    for n in range(25):
+        email = f"p{n}@example.edu"
+        invitation = _sql(pg, "INSERT INTO project_invitations (project_id, email, invited_by_user_id) "
+                              "VALUES (:p, :e, :o) RETURNING id", p=project, e=email, o=owner).scalar()
+        pg.commit()
+        claims = {"sub": f"p{n}", "email": email, "email_verified": True, "name": "P"}
+        cancelled, login = _together(
+            lambda: people_service.cancel(owner, project, invitation), lambda: complete_login(claims).status
+        )
+        assert login is LoginStatus.OK
+        joined = _sql(pg, "SELECT count(*) FROM project_members m JOIN users u ON u.id = m.user_id "
+                          "WHERE u.email = :e", e=email).scalar() == 1
+        pg.commit()
+        assert joined == (cancelled is PeopleStatus.GONE)
+    assert _count(pg, "project_invitations") == 0
+
+
+def test_cancelled_invitation_does_not_come_back(pg, sent):
+    owner = _add_user(pg, "owner", "owner@example.edu")
+    project = _add_project(pg, owner)
+    pg.commit()
+    for n in range(25):
+        invitation = _sql(pg, "INSERT INTO project_invitations (project_id, email, invited_by_user_id) "
+                              "VALUES (:p, :e, :o) RETURNING id", p=project, e=f"p{n}@example.edu", o=owner).scalar()
+        pg.commit()
+        cancelled, _ = _together(
+            lambda: people_service.cancel(owner, project, invitation),
+            lambda: people_service.resend(owner, project, invitation),
+        )
+        assert cancelled is PeopleStatus.CANCELLED and _count(pg, "project_invitations") == 0

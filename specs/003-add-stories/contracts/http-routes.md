@@ -14,7 +14,7 @@ is required, and messages have stable keys that tests use.
 | No valid session | `302` → `/login` |
 | Logged in, but can't see the project, whatever their roles | `404` with the standard not-found page |
 | No such project, or an ID that isn't a whole number or is above 2147483647 | the same `404` |
-| Can see the project (in this feature, only its owner) | as described below; no role is needed |
+| Can see the project (in this feature, only its owner; since [feature 004](../../004-email-invites/contracts/http-routes.md#changes-to-earlier-features), also developers on it) | as described below; no role is needed |
 
 ## Blueprint `stories`
 

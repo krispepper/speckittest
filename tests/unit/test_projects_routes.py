@@ -338,3 +338,14 @@ def test_developer_on_another_project_sees_not_found(client, lead, sam, make_pro
     login_as(client, sam)
     hidden, missing = client.get(f"/projects/{project.id}"), client.get("/projects/999999")
     assert hidden.status_code == 404 and hidden.data == missing.data
+
+
+def test_owner_can_cancel_and_remove_from_the_page(lead_client, lead, sam, make_project, make_member, make_invitation):
+    project = make_project(lead)
+    make_member(project, sam)
+    invitation = make_invitation(project, "new@example.edu")
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    assert f'action="/projects/{project.id}/invitations/{invitation.id}/cancel"' in html
+    assert 'aria-label="Cancel the invitation to new@example.edu"' in html
+    assert f'action="/projects/{project.id}/developers/{sam.id}/remove"' in html
+    assert 'aria-label="Remove Sam Developer from the project"' in html

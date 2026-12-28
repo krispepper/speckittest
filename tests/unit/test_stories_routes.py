@@ -8,7 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
 from app.messages import message_text
-from app.models import DEVELOPER, PROJECT_LEAD, Story
+from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Story
 
 VALID = {"title": "Log in", "description": "With Google", "points": "5"}
 
@@ -213,7 +213,7 @@ def test_story_page_shows_every_detail(owner_client, project, make_user, make_st
 
 def test_story_page_without_description_or_points(owner_client, project, make_story):
     html = _html(owner_client.get(f"{_stories_url(project)}/{make_story(project).id}"))
-    assert "Not estimated" in html and "None" not in html and "user-text" not in html
+    assert "Not estimated" in html and "None" not in html and 'class="user-text"' not in html
 
 
 def test_story_text_is_escaped(owner_client, project, make_story):
@@ -231,3 +231,37 @@ def test_story_under_another_project_is_not_found(owner_client, project, owner, 
 @pytest.mark.parametrize("story_id", ["abc", "0", "999", "2147483648"])
 def test_missing_or_impossible_story_is_not_found(owner_client, project, story_id):
     assert owner_client.get(f"{_stories_url(project)}/{story_id}").status_code == 404
+
+
+# --- US3: stories are private to the project ---------------------------------------------------
+
+@pytest.mark.parametrize("roles", [(DEVELOPER,), (DEVELOPER, PROJECT_LEAD), (ADMINISTRATOR, DEVELOPER)])
+def test_other_peoples_stories_look_missing(client, project, make_user, make_story, login_as, roles):
+    story = make_story(project)
+    login_as(client, make_user(email="other@example.edu", roles=roles))
+    missing = client.get("/projects/999999")
+    assert missing.status_code == 404
+    responses = [
+        client.get(f"{_stories_url(project)}/new"),
+        client.get(f"{_stories_url(project)}/{story.id}"),
+        _post(client, project),
+        _post(client, project, title="", points="4"),
+        _post(client, project, form_token=None),
+        client.get("/projects/999999/stories/new"),
+        client.post("/projects/999999/stories", data=VALID),
+    ]
+    for response in responses:
+        assert response.status_code == 404 and response.data == missing.data
+    assert _count() == 1
+
+
+def test_anonymous_is_redirected_to_login(client, project, make_story):
+    story = make_story(project, "Private title")
+    for response in (
+        client.get(f"{_stories_url(project)}/new"),
+        client.get(f"{_stories_url(project)}/{story.id}"),
+        _post(client, project),
+    ):
+        assert response.status_code == 302 and response.headers["Location"].endswith("/login")
+        assert "Private title" not in _html(response) and "Sprint Board" not in _html(response)
+    assert _count() == 1

@@ -1,13 +1,15 @@
 """CSRF handling shared by every form (002 research R4), checked on the existing grant form."""
 
 import re
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
 from freezegun import freeze_time
 
+from app.extensions import db
 from app.messages import message_text
-from app.models import DEVELOPER, PROJECT_LEAD
+from app.models import DEVELOPER, PROJECT_LEAD, Story
 
 
 @pytest.fixture
@@ -74,3 +76,25 @@ def test_valid_session_with_forged_token_is_still_rejected(csrf_client, lead, lo
     login_as(csrf_client, lead)
     _token(csrf_client)
     assert _submit(csrf_client, "forged").status_code == 400
+
+
+# --- 003 Add Stories: the story form -----------------------------------------------------------
+
+def _submit_story(client, project):
+    data = {"title": "Log in", "form_token": str(uuid.uuid4())}
+    return client.post(f"/projects/{project.id}/stories", data=data)
+
+
+@pytest.mark.parametrize("login_age", [None, timedelta(days=7, seconds=1)], ids=["no session", "expired"])
+def test_story_form_without_a_valid_session_goes_to_login(csrf_client, lead, make_project, login_as, login_age):
+    project = make_project(lead)
+    if login_age:
+        login_as(csrf_client, lead, login_at=datetime.now(timezone.utc) - login_age)
+    _assert_sent_to_login_as_expired(csrf_client, _submit_story(csrf_client, project))
+    assert db.session.query(Story).count() == 0
+
+
+def test_story_form_without_csrf_token_is_rejected(csrf_client, lead, make_project, login_as):
+    login_as(csrf_client, lead)
+    assert _submit_story(csrf_client, make_project(lead)).status_code == 400
+    assert db.session.query(Story).count() == 0

@@ -86,7 +86,7 @@ As a system stakeholder, I want only Project Leads to create projects so that pr
 - **Role changed while logged in**: Because roles are cached at login (feature 001, FR-003), a newly granted Project Lead role allows project creation only after the next login.
 - **Owner later loses the Project Lead role**: Their existing projects remain, and they still own and can view them, but they cannot create more.
 - **Mistake noticed after creation**: The project cannot be changed or removed in this feature; the owner can create another project under a different name.
-- **Special characters in name or description**: Shown exactly as typed and never interpreted as formatting or code.
+- **Special characters in name or description**: Shown exactly as typed, apart from leading and trailing spaces, which are removed from both, and never interpreted as formatting or code.
 - **Project does not exist or is not visible to the user**: Both cases show the same "not found" message, so the existence of a project is not revealed.
 - **Save failure**: If the project cannot be saved, the user sees a clear error, their input is kept, and no partial project exists.
 

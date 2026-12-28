@@ -12,6 +12,7 @@ from app.models.role import (
     Role,
     RoleAssignment,
 )
+from app.models.story import Story
 from app.models.user import User
 
 __all__ = [
@@ -25,5 +26,6 @@ __all__ = [
     "Project",
     "Role",
     "RoleAssignment",
+    "Story",
     "User",
 ]

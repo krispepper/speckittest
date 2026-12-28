@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% from "stories/_points.html" import points_text %}
+{% block title %}{{ story.title }} · Sprint Board{% endblock %}
+{% block content %}
+  <h1>{{ story.title }}</h1>
+  {% if story.description %}
+    <p class="user-text">{{ story.description }}</p>
+  {% endif %}
+  <dl>
+    <dt>Points</dt>
+    <dd>{{ points_text(story.points) }}</dd>
+    <dt>Project</dt>
+    <dd><a href="{{ url_for('projects.show', project_id=story.project_id) }}">{{ story.project.name }}</a></dd>
+    <dt>Created by</dt>
+    <dd>{{ story.creator.display_name }}</dd>
+    <dt>Created</dt>
+    <dd>{{ story.created_at_utc.day }} {{ story.created_at_utc.strftime("%B %Y") }} (UTC)</dd>
+  </dl>
+{% endblock %}

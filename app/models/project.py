@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy import (
     CheckConstraint,
@@ -17,6 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.extensions import db
+from app.models.mixins import CreatedAtUtcMixin
 from app.models.user import User
 
 NAME_MAX = 100
@@ -26,7 +27,7 @@ SPRINT_LENGTH_MIN = 1
 SPRINT_LENGTH_MAX = 52
 
 
-class Project(db.Model):
+class Project(CreatedAtUtcMixin, db.Model):
     __tablename__ = "projects"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
@@ -52,13 +53,6 @@ class Project(db.Model):
             name="sprint_length_range",
         ),
     )
-
-    @property
-    def created_at_utc(self) -> datetime:
-        """``created_at`` in UTC. SQLite returns it without a time zone, already in UTC."""
-        if self.created_at.tzinfo is None:
-            return self.created_at.replace(tzinfo=timezone.utc)
-        return self.created_at.astimezone(timezone.utc)
 
     def __repr__(self) -> str:
         return f"<Project {self.id}>"

@@ -1,0 +1,3 @@
+{% macro points_text(points) -%}
+  {% if points is none %}Not estimated{% else %}{{ points }} point{{ "" if points == 1 else "s" }}{% endif %}
+{%- endmacro %}

@@ -43,6 +43,20 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "error",
     ),
     "project_sprint_length_invalid": ("Enter a whole number of weeks from 1 to 52.", "error"),
+    "story_created": ("Story added.", "success"),
+    "story_form_reused": (
+        "You already added a story from this form. To add this one as well, choose Add story again.",
+        "info",
+    ),
+    "story_save_failed": ("We couldn't save your story. Please try again.", "error"),
+    # Shown next to the form field, not flashed.
+    "story_title_required": ("Enter a title.", "error"),
+    "story_title_too_long": ("Shorten the title to 200 characters or fewer.", "error"),
+    "story_description_too_long": ("Shorten the description to 5,000 characters or fewer.", "error"),
+    "story_points_invalid": (
+        "Choose points from the list, or leave the story not estimated.",
+        "error",
+    ),
 }
 
 

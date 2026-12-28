@@ -1,4 +1,5 @@
 import re
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -230,3 +231,61 @@ def test_post_without_csrf_token_is_rejected(csrf_app, lead, login_as):
     login_as(client, lead)
     assert _post(client).status_code == 400
     assert db.session.query(Project).count() == 0
+
+
+# --- 003 Add Stories: the stories section ------------------------------------------------------
+
+def _listed(html):
+    """The text of each listed story, without tags or repeated spaces."""
+    section = re.search(r'<ul class="stories">(.*?)</ul>', html, re.S).group(1)
+    return [" ".join(re.sub(r"<[^>]+>", "", item).split()) for item in re.findall(r"<li>(.*?)</li>", section, re.S)]
+
+
+def test_project_page_lists_its_stories_newest_first(lead_client, lead, make_project, make_story):
+    project, other = make_project(lead), make_project(lead, "Other")
+    now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+    make_story(project, "Second", points=1, created_at=now)
+    make_story(project, "First", created_at=now - timedelta(days=1))
+    make_story(project, "Third", points=5, created_at=now + timedelta(days=1))
+    make_story(other, "Elsewhere", points=8)
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    assert _listed(html) == ["Third 5 points", "Second 1 point", "First Not estimated"]
+    assert "Elsewhere" not in html
+
+
+def test_project_page_links_to_the_story_form(lead_client, lead, make_project, make_story):
+    project = make_project(lead)
+    link = f'<a href="/projects/{project.id}/stories/new">Add story</a>'
+    assert link in _html(lead_client.get(f"/projects/{project.id}"))
+    make_story(project)
+    assert link in _html(lead_client.get(f"/projects/{project.id}"))
+
+
+def test_listed_titles_are_escaped(lead_client, lead, make_project, make_story):
+    project = make_project(lead)
+    make_story(project, "<b>Test</b>")
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    assert "&lt;b&gt;Test&lt;/b&gt;" in html and "<b>Test" not in html
+
+
+def test_story_is_still_listed_after_logging_back_in(lead_client, lead, make_project, login_as):
+    project = make_project(lead)
+    lead_client.post(f"/projects/{project.id}/stories", data={"title": "Log in", "form_token": str(uuid.uuid4())})
+    lead_client.post("/logout")
+    assert lead_client.get(f"/projects/{project.id}").status_code == 302
+    login_as(lead_client, lead)
+    assert _listed(_html(lead_client.get(f"/projects/{project.id}"))) == ["Log in Not estimated"]
+
+
+def test_each_listed_title_opens_its_story(lead_client, lead, make_project, make_story):
+    project = make_project(lead)
+    stories = [make_story(project, "Log in"), make_story(project, "Log out")]
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    for story in stories:
+        assert f'<a href="/projects/{project.id}/stories/{story.id}">{story.title}</a>' in html
+    assert "There are no stories yet." not in html
+
+
+def test_project_without_stories_says_so(lead_client, lead, make_project):
+    html = _html(lead_client.get(f"/projects/{make_project(lead).id}"))
+    assert "There are no stories yet." in html and "Add story" in html

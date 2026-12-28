@@ -8,6 +8,7 @@ from app.models import PROJECT_LEAD
 from app.projects import bp
 from app.services.project_service import CreateStatus, create_project, get_visible_project
 from app.services.session_service import current_user_id
+from app.services.story_service import list_project_stories
 
 FIELDS = ("name", "description", "sprint_length_weeks")
 
@@ -49,4 +50,6 @@ def show(project_id):
     project = get_visible_project(current_user_id(), project_id)
     if project is None:
         abort(404)
-    return render_template("projects/show.html", project=project)
+    return render_template(
+        "projects/show.html", project=project, stories=list_project_stories(project.id)
+    )

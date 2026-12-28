@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import datetime, timezone
 
 import pytest
@@ -22,6 +23,7 @@ from app.models import (
     Project,
     Role,
     RoleAssignment,
+    Story,
     User,
 )
 
@@ -175,6 +177,26 @@ def make_project(app):
         return project
 
     return _make_project
+
+
+@pytest.fixture
+def make_story(app):
+    def _make_story(project, title="Log in", description=None, points=None, creator=None, created_at=None):
+        story = Story(
+            project_id=project.id,
+            creator_user_id=creator.id if creator else project.owner_user_id,
+            title=title,
+            description=description,
+            points=points,
+            form_token=uuid.uuid4(),
+        )
+        if created_at is not None:
+            story.created_at = created_at
+        db.session.add(story)
+        db.session.commit()
+        return story
+
+    return _make_story
 
 
 @pytest.fixture

@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -7,7 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
-from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Project, Role, RoleAssignment, User
+from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Project, Role, RoleAssignment, Story, User
 
 
 def _user(sub="s1", email="a@example.edu"):
@@ -174,6 +175,56 @@ def test_deleting_a_project_owner_is_restricted(make_user):
     db.session.commit()
     with pytest.raises(IntegrityError):
         db.session.execute(text("DELETE FROM users WHERE id = :id"), {"id": owner.id})
+        db.session.commit()
+
+
+def _story(project, **overrides):
+    values = {"creator_user_id": project.owner_user_id, "title": "Log in", "form_token": uuid.uuid4(), **overrides}
+    return Story(**{"project_id": project.id, **values})
+
+
+@pytest.mark.parametrize("points", [None, 1, 2, 3, 5, 8, 13, 21])
+def test_story_is_saved(make_user, make_project, points):
+    project = make_project(make_user())
+    db.session.add(_story(project, points=points))
+    db.session.commit()
+    story = db.session.query(Story).one()
+    assert (story.project, story.creator, story.points) == (project, project.owner, points)
+    assert story.description is None
+    assert story.created_at_utc.tzinfo == timezone.utc
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"title": ""}, {"title": None}, {"points": 0}, {"points": 4}, {"points": 22}, {"form_token": None},
+        {"project_id": None}, {"project_id": 999}, {"creator_user_id": None}, {"creator_user_id": 999},
+    ],
+)
+def test_invalid_story_values_fail(make_user, make_project, overrides):
+    db.session.add(_story(make_project(make_user()), **overrides))
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+
+
+def test_story_form_token_is_unique_per_project(make_user, make_project):
+    owner, token = make_user(), uuid.uuid4()
+    first, second = make_project(owner, "First"), make_project(owner, "Second")
+    db.session.add_all([_story(first, form_token=token), _story(second, form_token=token), _story(first)])
+    db.session.commit()  # another project may hold the same token, and titles may repeat
+    db.session.add(_story(first, form_token=token, title="Other"))
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+
+
+@pytest.mark.parametrize("table", ["projects", "users"])
+def test_deleting_what_a_story_belongs_to_is_restricted(make_user, make_project, table):
+    project, creator = make_project(make_user()), make_user(email="creator@example.edu")
+    db.session.add(_story(project, creator_user_id=creator.id))
+    db.session.commit()
+    row_id = project.id if table == "projects" else creator.id
+    with pytest.raises(IntegrityError):
+        db.session.execute(text(f"DELETE FROM {table} WHERE id = :id"), {"id": row_id})
         db.session.commit()
 
 

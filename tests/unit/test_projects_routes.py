@@ -1,0 +1,168 @@
+import re
+from datetime import datetime, timezone
+
+import pytest
+from flask import url_for
+from sqlalchemy.exc import SQLAlchemyError
+
+from app.extensions import db
+from app.messages import message_text
+from app.models import DEVELOPER, PROJECT_LEAD, Project
+
+VALID = {"name": "Sprint Board", "description": "Plan work", "sprint_length_weeks": "2"}
+
+
+@pytest.fixture
+def lead(make_user):
+    return make_user(email="lead@example.edu", roles=(DEVELOPER, PROJECT_LEAD), display_name="Lee Lead")
+
+
+@pytest.fixture
+def lead_client(client, lead, login_as):
+    login_as(client, lead)
+    return client
+
+
+def _post(client, **overrides):
+    return client.post("/projects", data={**VALID, **overrides})
+
+
+def _html(response):
+    return response.get_data(as_text=True).replace("&#39;", "'")
+
+
+def _tag(html, element_id):
+    """The opening tag of the element with ``element_id``."""
+    return re.search(rf'<[^>]*\bid="{element_id}"[^>]*>', html).group(0)
+
+
+# --- US1: create a project ---------------------------------------------------------------------
+
+def test_endpoint_paths(app):
+    with app.test_request_context():
+        assert url_for("projects.new") == "/projects/new"
+        assert url_for("projects.create") == "/projects"
+        assert url_for("projects.show", project_id=7) == "/projects/7"
+
+
+def test_form_shows_empty_fields(lead_client):
+    response = lead_client.get("/projects/new")
+    html = _html(response)
+    assert response.status_code == 200
+    for field in ("name", "description", "sprint_length_weeks", "csrf_token"):
+        assert f'name="{field}"' in html
+    assert 'value=""' in _tag(html, "sprint_length_weeks")
+    assert "maxlength" not in html  # browsers would silently cut pasted text
+    assert "github" not in html.lower()
+
+
+def test_valid_project_opens_its_page_with_a_message(lead_client, lead):
+    response = _post(lead_client)
+    project = db.session.query(Project).one()
+    assert project.owner_user_id == lead.id
+    assert response.status_code == 302 and response.headers["Location"].endswith(f"/projects/{project.id}")
+    html = _html(lead_client.get(response.headers["Location"]))
+    assert message_text("project_created") in html and "Sprint Board" in html
+
+
+@pytest.mark.parametrize(
+    "field,value,key",
+    [
+        ("name", "   ", "project_name_required"),
+        ("name", "x" * 101, "project_name_too_long"),
+        ("description", "x" * 1001, "project_description_too_long"),
+        ("sprint_length_weeks", "", "project_sprint_length_invalid"),
+        ("sprint_length_weeks", "53", "project_sprint_length_invalid"),
+    ],
+)
+def test_invalid_field_is_explained_next_to_it(lead_client, field, value, key):
+    response = _post(lead_client, **{field: value})
+    html = _html(response)
+    assert response.status_code == 200
+    tag = _tag(html, field)
+    assert 'aria-invalid="true"' in tag and f"{field}-error" in tag
+    assert re.search(rf'id="{field}-error"[^>]*>\s*{re.escape(message_text(key))}', html)
+    assert html.count('aria-invalid="true"') == 1
+    assert db.session.query(Project).count() == 0
+
+
+def test_rejected_form_keeps_what_was_typed(lead_client):
+    html = _html(_post(lead_client, name="  My name ", description="\n  First\nSecond ", sprint_length_weeks="1.5"))
+    assert 'value="  My name "' in _tag(html, "name")
+    assert 'value="1.5"' in _tag(html, "sprint_length_weeks")
+    # Browsers drop one newline straight after <textarea>, so the template adds one.
+    assert "\n\n  First\nSecond </textarea>" in html
+
+
+def test_all_field_errors_are_shown_together(lead_client):
+    html = _html(_post(lead_client, name="", description="x" * 1001, sprint_length_weeks="0"))
+    assert html.count('aria-invalid="true"') == 3
+
+
+def test_missing_fields_are_treated_as_empty(lead_client):
+    response = lead_client.post("/projects", data={})
+    assert response.status_code == 200
+    assert message_text("project_name_required") in _html(response)
+
+
+def test_taken_name_links_to_the_existing_project(lead_client, lead, make_project):
+    existing = make_project(lead, "Sprint Board")
+    html = _html(_post(lead_client, name="sprint board"))
+    assert message_text("project_name_taken") in html
+    assert f'href="/projects/{existing.id}"' in html
+    assert db.session.query(Project).count() == 1
+
+
+def test_submitting_twice_creates_one_project(lead_client):
+    assert _post(lead_client).status_code == 302
+    assert _post(lead_client).status_code == 200
+    assert db.session.query(Project).count() == 1
+
+
+def test_owner_cannot_be_chosen_in_the_form(lead_client, lead, make_user):
+    other = make_user(email="other@example.edu")
+    _post(lead_client, owner_user_id=str(other.id))
+    assert db.session.query(Project).one().owner_user_id == lead.id
+
+
+def test_save_failure_keeps_the_form(lead_client, monkeypatch):
+    def boom():
+        raise SQLAlchemyError("db down")
+
+    monkeypatch.setattr(db.session, "commit", boom)
+    response = _post(lead_client)
+    html = _html(response)
+    assert response.status_code == 200
+    assert message_text("project_save_failed") in html
+    assert 'value="Sprint Board"' in html and "Plan work" in html
+
+
+def test_project_page_shows_every_detail(lead_client, lead, make_project):
+    project = make_project(
+        lead, description="First line\nSecond line", sprint_length_weeks=3,
+        created_at=datetime(2026, 12, 5, 23, 30, tzinfo=timezone.utc),
+    )
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    for text in ("Sprint Board", "First line\nSecond line", "3 weeks", "Lee Lead", "5 December 2026 (UTC)"):
+        assert text in html
+    assert 'href="/"' in html
+
+
+def test_project_page_without_description_and_one_week(lead_client, lead, make_project):
+    html = _html(lead_client.get(f"/projects/{make_project(lead, sprint_length_weeks=1).id}"))
+    assert "1 week" in html and "1 weeks" not in html
+    assert "None" not in html
+
+
+def test_project_text_is_escaped(lead_client, lead, make_project):
+    project = make_project(lead, name="<b>Test</b>", description="<script>x</script>")
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    assert "&lt;b&gt;Test&lt;/b&gt;" in html and "&lt;script&gt;" in html
+    assert "<b>Test" not in html and "<script>" not in html
+
+
+def test_invite_placeholder_does_nothing(lead_client, lead, make_project):
+    html = _html(lead_client.get(f"/projects/{make_project(lead).id}"))
+    assert " disabled" in re.search(r"<button[^>]*>\s*Invite people", html).group(0)
+    assert "isn't available yet" in html
+    assert "<form" not in html and "<input" not in html

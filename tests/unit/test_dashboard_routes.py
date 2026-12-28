@@ -63,3 +63,18 @@ def test_grant_link_hidden_for_administrator_without_lead(client, make_user, log
     page = client.get("/").data
     assert b"<li>Administrator</li>" in page
     assert b"Grant Project Lead" not in page
+
+
+# --- 002 Create Project ------------------------------------------------------------------------
+
+CREATE_LINK = 'href="/projects/new"'
+
+
+def _home(client):
+    return client.get("/").get_data(as_text=True).replace("&#39;", "'")
+
+
+def test_project_lead_sees_create_project_link(client, make_user, login_as):
+    login_as(client, make_user(roles=(DEVELOPER, PROJECT_LEAD)))
+    page = _home(client)
+    assert CREATE_LINK in page and "Create project" in page

@@ -7,11 +7,13 @@ import os
 import sys
 from collections.abc import Mapping
 
-from flask import Flask, render_template
+from flask import Flask, redirect, render_template, url_for
 from flask_wtf.csrf import CSRFError
 
 from app.config import load_config
 from app.extensions import csrf, db, init_oauth, migrate
+from app.messages import flash_message
+from app.services.session_service import SessionStatus, end_session, validate_session
 
 MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "migrations")
 
@@ -43,11 +45,13 @@ def create_app(config: Mapping | type | None = None) -> Flask:
     from app import models  # noqa: F401
     from app.auth import bp as auth_bp
     from app.dashboard import bp as dashboard_bp
+    from app.projects import bp as projects_bp
     from app.roles import bp as roles_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(roles_bp)
+    app.register_blueprint(projects_bp)
 
     _register_error_handlers(app)
     return app
@@ -68,6 +72,11 @@ def _register_error_handlers(app: Flask) -> None:
     @app.errorhandler(CSRFError)
     def csrf_error(error):
         logger.warning("csrf_failed path=%s", getattr(error, "description", ""))
+        # The CSRF check runs before login_required, so an expired session ends up here.
+        if validate_session() is not SessionStatus.VALID:
+            end_session()
+            flash_message("session_expired")
+            return redirect(url_for("auth.login"))
         return render_template("errors/400.html"), 400
 
     @app.errorhandler(400)

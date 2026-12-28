@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Your roles · Sprint Board{% endblock %}
+{% block title %}Home · Sprint Board{% endblock %}
 {% block content %}
   <h1>Welcome, {{ display_name }}</h1>
   <h2>Your roles</h2>
@@ -10,6 +10,21 @@
   </ul>
   {% if is_project_lead %}
     <p><a href="{{ url_for('roles.grant') }}">Grant Project Lead</a></p>
+  {% endif %}
+  <h2>Your projects</h2>
+  {% if projects %}
+    <ul class="projects">
+      {% for project in projects %}
+        <li><a href="{{ url_for('projects.show', project_id=project.id) }}">{{ project.name }}</a></li>
+      {% endfor %}
+    </ul>
+  {% elif is_project_lead %}
+    <p>You don't have any projects yet.</p>
+  {% else %}
+    <p>You're not on any projects yet.</p>
+  {% endif %}
+  {% if is_project_lead %}
+    <p><a href="{{ url_for('projects.new') }}">Create project</a></p>
   {% endif %}
   <form method="post" action="{{ url_for('auth.logout') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">

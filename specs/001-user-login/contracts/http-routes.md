@@ -48,7 +48,8 @@ Every failure row is logged at WARNING or ERROR with a reason code and never log
 - **Access**: protected. Requires a CSRF token.
 - **Response**: clears the session, `302` → `/login`, flash `logged_out`. Persisted data is kept
   (FR-007).
-- Without a valid CSRF token: `400`.
+- Without a valid CSRF token: `400`, or `302` → `/login` with flash `session_expired` when there is
+  no valid session ([changed by feature 002](../../002-create-project/contracts/http-routes.md#changes-to-feature-001-behavior)).
 
 ## Blueprint `dashboard`
 
@@ -83,7 +84,8 @@ Every failure row is logged at WARNING or ERROR with a reason code and never log
 | Success | `302` → `/roles/grant` | `grant_success` | insert `lead`, `granted_via='granted'`, `granted_by_user_id=current` |
 | Database error | `200` (form shown again) | `grant_failed` | rolled back |
 | Not a Project Lead | `403` | — | none |
-| Missing or invalid CSRF token | `400` | — | none |
+| Missing or invalid CSRF token, valid session | `400` | — | none |
+| Missing or invalid CSRF token, no valid session ([changed by feature 002](../../002-create-project/contracts/http-routes.md#changes-to-feature-001-behavior)) | `302` → `/login` | `session_expired` | none |
 
 The grantee's new role appears only after their next login (FR-003).
 
@@ -94,7 +96,7 @@ The form has no role field: this route only ever grants `lead`. No route in this
 
 | Status | When | Page |
 |---|---|---|
-| `400` | CSRF failure | Friendly error page with a link back to `/` |
+| `400` | CSRF failure with a valid session | Friendly error page with a link back to `/` |
 | `403` | Logged in but missing the required role | Friendly "you don't have access" page |
 | `404` | Unknown path | Friendly not-found page |
 | `500` | Unhandled exception | Friendly error page; the exception is logged |

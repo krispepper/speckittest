@@ -35,6 +35,7 @@ def test_defaults():
     assert config["SESSION_COOKIE_SAMESITE"] == "Lax"
     assert config["PERMANENT_SESSION_LIFETIME"] == timedelta(days=7)
     assert config["SESSION_REFRESH_EACH_REQUEST"] is False
+    assert config["WTF_CSRF_TIME_LIMIT"] is None  # CSRF tokens last as long as the session
     assert config["LOG_LEVEL"] == "INFO"
     assert config["SQLALCHEMY_ENGINE_OPTIONS"] == {}
 

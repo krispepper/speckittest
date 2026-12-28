@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from alembic.autogenerate import compare_metadata
@@ -7,7 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
-from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Role, RoleAssignment, User
+from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Project, Role, RoleAssignment, User
 
 
 def _user(sub="s1", email="a@example.edu"):
@@ -119,6 +119,62 @@ def test_deleting_a_user_cascades_and_clears_creator_links(make_user):
 def test_user_roles_property_is_sorted(make_user):
     user = make_user(roles=(DEVELOPER, PROJECT_LEAD))
     assert [r.name for r in user.roles] == [DEVELOPER, PROJECT_LEAD]
+
+
+def _project(owner_id, **overrides):
+    values = {"name": "Sprint Board", "name_key": "sprint board", "sprint_length_weeks": 2, **overrides}
+    return Project(owner_user_id=owner_id, **values)
+
+
+def test_project_is_saved_with_defaults(make_user):
+    owner = make_user()
+    db.session.add(_project(owner.id))
+    db.session.commit()
+    project = db.session.query(Project).one()
+    assert project.owner == owner
+    assert project.description is None and project.created_at is not None
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [{"name": ""}, {"sprint_length_weeks": 0}, {"sprint_length_weeks": 53}, {"sprint_length_weeks": None}],
+)
+def test_invalid_project_values_fail(make_user, overrides):
+    db.session.add(_project(make_user().id, **overrides))
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+
+
+@pytest.mark.parametrize("owner_id", [None, 999])
+def test_project_needs_an_existing_owner(app, owner_id):
+    db.session.add(_project(owner_id))
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+
+
+def test_project_name_key_is_unique_per_owner(make_user):
+    first, second = make_user(email="a@example.edu"), make_user(email="b@example.edu")
+    db.session.add_all([_project(first.id), _project(second.id)])
+    db.session.commit()
+    db.session.add(_project(first.id, name="SPRINT BOARD"))
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+
+
+def test_project_created_at_is_shown_in_utc():
+    five_hours_behind = timezone(timedelta(hours=-5))
+    project = Project(created_at=datetime(2026, 12, 28, 21, 0, tzinfo=five_hours_behind))
+    assert project.created_at_utc == datetime(2026, 12, 29, 2, 0, tzinfo=timezone.utc)
+    assert project.created_at_utc.day == 29
+
+
+def test_deleting_a_project_owner_is_restricted(make_user):
+    owner = make_user()
+    db.session.add(_project(owner.id))
+    db.session.commit()
+    with pytest.raises(IntegrityError):
+        db.session.execute(text("DELETE FROM users WHERE id = :id"), {"id": owner.id})
+        db.session.commit()
 
 
 def test_migration_matches_models(app):

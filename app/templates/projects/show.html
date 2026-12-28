@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+{% block title %}{{ project.name }} · Sprint Board{% endblock %}
+{% block content %}
+  <h1>{{ project.name }}</h1>
+  {% if project.description %}
+    <p class="user-text">{{ project.description }}</p>
+  {% endif %}
+  <dl>
+    <dt>Sprint length</dt>
+    <dd>{{ project.sprint_length_weeks }} week{{ "" if project.sprint_length_weeks == 1 else "s" }}</dd>
+    <dt>Owner</dt>
+    <dd>{{ project.owner.display_name }}</dd>
+    <dt>Created</dt>
+    <dd>{{ project.created_at_utc.day }} {{ project.created_at_utc.strftime("%B %Y") }} (UTC)</dd>
+  </dl>
+
+  <h2>People</h2>
+  <button type="button" disabled aria-describedby="invite-note">Invite people</button>
+  <p class="hint" id="invite-note">Inviting people isn't available yet.</p>
+
+  <p><a href="/">Back to Sprint Board</a></p>
+{% endblock %}

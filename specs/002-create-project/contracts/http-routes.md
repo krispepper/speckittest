@@ -45,6 +45,8 @@ Any extra form fields, such as an owner ID, are ignored.
 
 ### `GET /projects/<id>`
 - **Access**: protected. No particular role is needed; ownership decides.
+  **Changed by feature 004**: developers on the project can view it too, and the invite placeholder below is
+  replaced by a working "People" section. See the [004 contract](../../004-email-invites/contracts/http-routes.md#changes-to-earlier-features).
 - **Owner**: `200`, showing:
   - name, description (line breaks kept; omitted when empty), sprint length, owner's display name,
     and creation date in UTC;
@@ -62,6 +64,7 @@ All user-entered text is HTML-escaped.
 ## Blueprint `dashboard`: additions to `GET /`
 
 The page keeps everything from feature 001 and adds a **Your projects** section (FR-009):
+(Since [feature 004](../../004-email-invites/contracts/http-routes.md#changes-to-earlier-features), "owns" below means "owns or is on".)
 
 | User | Owns projects | Section shows |
 |---|---|---|

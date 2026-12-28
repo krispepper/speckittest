@@ -10,10 +10,9 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
 from app.models import GRANTED_VIA_GRANTED, PROJECT_LEAD, RoleAssignment, User
+from app.services.email_address import is_valid_email, normalize_email
 
 logger = logging.getLogger(__name__)
-
-MAX_EMAIL_LENGTH = 320
 
 
 class GrantStatus(enum.Enum):
@@ -30,23 +29,10 @@ class GrantResult:
     user: User | None = None
 
 
-def normalize_email(email: str | None) -> str:
-    return (email or "").strip().lower()
-
-
-def is_plausible_email(email: str) -> bool:
-    if not email or len(email) > MAX_EMAIL_LENGTH or any(c.isspace() for c in email):
-        return False
-    if email.count("@") != 1:
-        return False
-    local, domain = email.split("@")
-    return bool(local) and "." in domain and not domain.startswith(".") and not domain.endswith(".")
-
-
 def grant_project_lead(granter_id: int, email: str) -> GrantResult:
     """Grant Project Lead to the registered user with ``email``."""
     normalized = normalize_email(email)
-    if not is_plausible_email(normalized):
+    if not is_valid_email(normalized):
         return GrantResult(GrantStatus.INVALID_EMAIL)
 
     try:

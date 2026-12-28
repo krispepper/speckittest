@@ -5,13 +5,13 @@ import pytest
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.extensions import db
-from app.models import Project
+from app.models import ADMINISTRATOR, Project
 from app.services import project_service
 from app.services.project_service import (
     CreateStatus,
     create_project,
     get_visible_project,
-    list_owned_projects,
+    list_visible_projects,
 )
 
 
@@ -175,11 +175,11 @@ def test_owned_projects_are_newest_first(owner, make_user, make_project):
     oldest = make_project(owner, "Oldest", created_at=now - timedelta(days=1))
     newest = make_project(owner, "Newest", created_at=now + timedelta(days=1))
     make_project(make_user(email="other@example.edu"), "Not mine")
-    assert list_owned_projects(owner.id) == [newest, tied, middle, oldest]
+    assert list_visible_projects(owner.id) == [newest, tied, middle, oldest]
 
 
 def test_no_owned_projects(owner):
-    assert list_owned_projects(owner.id) == []
+    assert list_visible_projects(owner.id) == []
 
 
 def test_only_the_owner_can_see_a_project(owner, make_user, make_project):
@@ -187,3 +187,27 @@ def test_only_the_owner_can_see_a_project(owner, make_user, make_project):
     assert get_visible_project(owner.id, project.id) == project
     assert get_visible_project(make_user(email="other@example.edu").id, project.id) is None
     assert get_visible_project(owner.id, project.id + 1) is None
+
+
+def test_developers_on_a_project_can_see_it(owner, make_user, make_project, make_member, make_invitation):
+    project, other = make_project(owner), make_project(owner, "Other")
+    developer, elsewhere = make_user(email="dev@example.edu"), make_user(email="else@example.edu")
+    admin, pending = make_user(email="a@example.edu", roles=(ADMINISTRATOR,)), make_user(email="p@example.edu")
+    make_member(project, developer)
+    make_member(other, elsewhere)
+    make_invitation(project, pending.email)
+    assert get_visible_project(developer.id, project.id) == project
+    for user in (elsewhere, admin, pending):
+        assert get_visible_project(user.id, project.id) is None
+
+
+def test_owned_and_joined_projects_are_listed_together(owner, make_user, make_project, make_member):
+    now, sam = datetime(2026, 12, 28, tzinfo=timezone.utc), make_user(email="sam@example.edu")
+    joined_old = make_project(owner, "Joined old", created_at=now)
+    mine = make_project(sam, "Mine", created_at=now + timedelta(hours=1))
+    joined_new = make_project(owner, "Joined new", created_at=now + timedelta(hours=2))
+    make_project(owner, "Not on this one")
+    for project in (joined_old, joined_new):
+        make_member(project, sam)
+        make_member(project, make_user(email=f"{project.id}@example.edu"))  # must not repeat the project
+    assert list_visible_projects(sam.id) == [joined_new, mine, joined_old]

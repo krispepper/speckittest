@@ -63,3 +63,10 @@ def test_role_required(guarded_client, make_user, login_as):
     assert guarded_client.get("/_lead_only").status_code == 403
     login_as(guarded_client, make_user(email="l@example.edu", roles=(DEVELOPER, PROJECT_LEAD)))
     assert guarded_client.get("/_lead_only").data == b"lead"
+
+
+def test_only_the_project_page_is_remembered(app, guarded_client):
+    guarded_client.get("/_guarded")
+    assert "next_project_id" not in session_of(guarded_client)
+    guarded_client.get("/projects/7")
+    assert session_of(guarded_client)["next_project_id"] == 7

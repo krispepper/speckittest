@@ -78,3 +78,18 @@ def current_role_labels() -> list[str]:
         if label not in seen:
             seen.append(label)
     return seen
+
+
+# --- The project to open after login (004 research R6) -----------------------------------------
+
+_NEXT_PROJECT = "next_project_id"
+
+
+def remember_project(project_id: int | None) -> None:
+    """Open this project after the next successful login. Kept outside SESSION_KEYS: no login needed."""
+    if project_id is not None:
+        session[_NEXT_PROJECT] = project_id
+
+
+def remembered_project() -> int | None:
+    return session.get(_NEXT_PROJECT)

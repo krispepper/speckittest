@@ -17,6 +17,7 @@ and names the variable in the error.
 | `ADMIN_EMAILS` | no (default empty) | `admin@example.com, Ops@Example.com` | Comma-separated emails that get Administrator at login (FR-011), parsed exactly like `PROJECT_LEAD_EMAILS`. Only adds the role; removing an email revokes nothing. Administrator can't be granted in-app |
 | `SESSION_COOKIE_SECURE` | no (default `true`) | `false` | Set to `false` only for local plain-HTTP development |
 | `LOG_LEVEL` | no (default `INFO`) | `DEBUG` | Python logging level |
+| `INVITE_EMAIL_ADDRESS`, `INVITE_GOOGLE_CLIENT_ID`, `INVITE_GOOGLE_CLIENT_SECRET`, `INVITE_GOOGLE_REFRESH_TOKEN`, `APP_BASE_URL` | no (default empty) | — | Emailing invitations, added by feature 004. All five are needed, or emails are reported as not sent. See the [email contract](../../004-email-invites/contracts/email.md#settings) |
 | `TEST_DATABASE_URL` | tests only | `postgresql+psycopg://postgres:postgres@localhost:5432/sprintboard_test` | Postgres used by `-m integration` tests |
 
 ## Google OAuth client setup

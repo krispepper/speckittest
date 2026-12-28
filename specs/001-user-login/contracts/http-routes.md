@@ -39,7 +39,7 @@ each message has a stable **key**, used in tests through a message catalogue.
 | Email belongs to a different Google account | `302` → `/login` | none | `login_failed` |
 | Database error during provisioning | `302` → `/login` | none (rolled back) | `login_failed` |
 | User ends up with zero roles | `302` → `/login` | none | `no_role` |
-| Success | `302` → `/` | `user_id`, `display_name`, `roles`, `role_labels`, `login_at` | — |
+| Success | `302` → `/`, or the project page the person came from ([changed by feature 004](../../004-email-invites/contracts/http-routes.md#changes-to-earlier-features)) | `user_id`, `display_name`, `roles`, `role_labels`, `login_at` | — |
 
 Every failure row is logged at WARNING or ERROR with a reason code and never logs tokens
 (Principle V).
@@ -74,7 +74,7 @@ Every failure row is logged at WARNING or ERROR with a reason code and never log
 
 ### `POST /roles/grant`
 - **Access**: as above, and requires a CSRF token.
-- **Form fields**: `email` (required, trimmed, lowercased; must look like an email address).
+- **Form fields**: `email` (required, trimmed, lowercased; must look like an email address; [stricter since feature 004](../../004-email-invites/contracts/http-routes.md#changes-to-earlier-features)).
 
 | Condition | Status | Flash key | Data change |
 |---|---|---|---|

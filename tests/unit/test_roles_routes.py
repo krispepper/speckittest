@@ -116,3 +116,7 @@ def test_grantee_session_keeps_old_roles(app, lead_client, make_user, login_as):
     with grantee_client.session_transaction() as sess:
         assert sess["roles"] == [DEVELOPER]
         assert sess["role_labels"] == ["Developer"]
+
+
+def test_address_that_would_reach_two_people_is_invalid(lead_client):
+    assert message_text("grant_invalid_email") in _post(lead_client, "a,b@example.edu").get_data(as_text=True)

@@ -16,6 +16,7 @@ A developer on a project (FR-002). The owner is never a member.
 | `user_id` | integer | PK, FK → `users.id` ON DELETE CASCADE, indexed | Index for "projects I'm on" |
 | `added_by_user_id` | integer | NOT NULL, FK → `users.id` ON DELETE RESTRICT | The owner who invited them |
 | `added_at` | timestamptz | NOT NULL, default now() | |
+| `welcomed_at` | timestamptz | NULL | When they were shown the welcome pop-up; NULL until they first open the project (FR-015). Added in revision `0005` |
 
 The primary key keeps each person on a project at most once (SC-005). That the owner isn't a member is
 checked in the service, because it involves two tables.
@@ -72,7 +73,8 @@ Checked in `people_service`, in this order.
 | `resend(owner_id, project_id, invitation_id)` | `InviteResult`; `GONE` when it is no longer pending |
 | `cancel(owner_id, project_id, invitation_id)` | `CANCELLED`, `GONE`, `NOT_FOUND`, `FORBIDDEN` or `FAILED` |
 | `remove(owner_id, project_id, user_id)` | `REMOVED`, `GONE`, `NOT_FOUND`, `FORBIDDEN` or `FAILED` |
-| `accept_invitations(user)` | nothing; runs inside the caller's transaction and never commits |
+| `accept_invitations(user)` | the IDs of the projects joined, for the log; runs inside the caller's transaction and never commits |
+| `welcome(user_id, project_id)` | `True` only the first time that developer opens the project; records it. `False` on a database error, so the page still opens |
 | `list_developers(project_id)` | developers in display-name order |
 | `list_pending(project_id)` | pending invitations, newest first |
 
@@ -87,7 +89,7 @@ Checked in `people_service`, in this order.
 
 | Function | Change |
 |---|---|
-| `mail_service.send(to, subject, text)` | New. Returns `SENT`, `FAILED` or `UNKNOWN` (research R2) |
+| `mail_service.send(to, subject, text, project_id)` | New. `project_id` is only for the log. Returns `SENT`, `FAILED` or `UNKNOWN` (research R2) |
 | `project_service.get_visible_project` | Owner **or** developer |
 | `project_service.list_visible_projects(user_id)` | Replaces `list_owned_projects`; newest first, each project once |
 | `project_page_service.load(user_id, project_id)` | New. Project, stories, developers, whether the user is the owner, and pending invitations for the owner only; `None` if not visible |
@@ -112,4 +114,5 @@ member ── removed by the owner ──► not on the project; their stories s
 
 - **Upgrade**: create the three tables. Existing data is unaffected. Run it before deploying the new
   code, because every login, landing page and project page reads these tables.
+- **Revision `0005`**: adds `project_members.welcomed_at`. Run it together with `0004`.
 - **Downgrade**: drop them. This deletes all memberships and pending invitations.

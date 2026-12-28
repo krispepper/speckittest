@@ -1,7 +1,16 @@
 {% extends "base.html" %}
 {% from "stories/_points.html" import points_text %}
-{% block title %}{{ project.name }} · Sprint Board{% endblock %}
+{% set project = page.project %}
+{% block title %}{{ page.project.name }} · Sprint Board{% endblock %}
 {% block content %}
+  {% if welcome %}
+    {# Shown open and closed by its own form, so it needs no JavaScript. #}
+    <dialog open class="popup" aria-labelledby="welcome-title">
+      <h2 id="welcome-title">You're joining {{ project.name }}</h2>
+      <p>{{ project.owner.display_name }} added you to this project as a developer. You can see its stories and add your own.</p>
+      <form method="dialog"><button type="submit" autofocus>Get started</button></form>
+    </dialog>
+  {% endif %}
   <h1>{{ project.name }}</h1>
   {% if project.description %}
     <p class="user-text">{{ project.description }}</p>
@@ -16,9 +25,9 @@
   </dl>
 
   <h2>Stories</h2>
-  {% if stories %}
+  {% if page.stories %}
     <ul class="stories">
-      {% for story in stories %}
+      {% for story in page.stories %}
         <li><a href="{{ url_for('stories.show', project_id=project.id, story_id=story.id) }}">{{ story.title }}</a> <span class="hint">{{ points_text(story.points) }}</span></li>
       {% endfor %}
     </ul>
@@ -28,8 +37,52 @@
   <p><a href="{{ url_for('stories.new', project_id=project.id) }}">Add story</a></p>
 
   <h2>People</h2>
-  <button type="button" disabled aria-describedby="invite-note">Invite people</button>
-  <p class="hint" id="invite-note">Inviting people isn't available yet.</p>
+  <h3>Developers</h3>
+  {% if page.developers %}
+    <ul class="people">
+      {% for developer in page.developers %}
+        <li>{{ developer.display_name }}{% if page.is_owner %} <span class="hint">{{ developer.email }}</span>
+          <form class="inline" method="post" action="{{ url_for('people.remove', project_id=project.id, user_id=developer.user_id) }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" aria-label="Remove {{ developer.display_name }} from the project">Remove</button>
+          </form>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p>No developers yet.</p>
+  {% endif %}
+
+  {% if page.is_owner %}
+    {% if page.pending %}
+      <h3>Pending invitations</h3>
+      <ul class="people">
+        {% for invitation in page.pending %}
+          <li>{{ invitation.email }}
+            <form class="inline" method="post" action="{{ url_for('people.send_again', project_id=project.id, invitation_id=invitation.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" aria-label="Send again to {{ invitation.email }}">Send again</button>
+            </form>
+            <form class="inline" method="post" action="{{ url_for('people.cancel', project_id=project.id, invitation_id=invitation.id) }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" aria-label="Cancel the invitation to {{ invitation.email }}">Cancel</button>
+            </form>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+
+    <h3>Invite a developer</h3>
+    <form method="post" action="{{ url_for('people.invite', project_id=project.id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field">
+        <label for="email">Email</label>
+        <p class="hint" id="email-hint">The address of their Google account</p>
+        {% if invite_error %}<p class="field-error" id="email-error">{{ invite_error }}</p>{% endif %}
+        <input id="email" name="email" type="email" required value="{{ invite_email }}" autocomplete="off" aria-describedby="email-hint{% if invite_error %} email-error{% endif %}"{% if invite_error %} aria-invalid="true"{% endif %}>
+      </div>
+      <button type="submit">Send invitation</button>
+    </form>
+  {% endif %}
 
   <p><a href="/">Back to Sprint Board</a></p>
 {% endblock %}

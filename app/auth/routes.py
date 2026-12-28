@@ -14,6 +14,8 @@ from app.services.auth_service import LoginStatus, complete_login
 from app.services.session_service import (
     SessionStatus,
     end_session,
+    remember_project,
+    remembered_project,
     start_session,
     validate_session,
 )
@@ -29,7 +31,9 @@ FAILURE_MESSAGES = {
 
 
 def _fail(message_key: str):
+    project_id = remembered_project()
     end_session()  # never leave a partial or role-less session (FR-003)
+    remember_project(project_id)  # still wanted if they try again
     flash_message(message_key)
     return redirect(url_for("auth.login"))
 
@@ -70,7 +74,10 @@ def callback():
     if result.status is not LoginStatus.OK:
         return _fail(FAILURE_MESSAGES[result.status])
 
-    start_session(result.user, result.roles)
+    project_id = remembered_project()
+    start_session(result.user, result.roles)  # clears the session, so the project is used only once
+    if project_id is not None:
+        return redirect(url_for("projects.show", project_id=project_id))
     return redirect(url_for("dashboard.index"))
 
 

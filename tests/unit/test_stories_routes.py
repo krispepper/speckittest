@@ -265,3 +265,33 @@ def test_anonymous_is_redirected_to_login(client, project, make_story):
         assert response.status_code == 302 and response.headers["Location"].endswith("/login")
         assert "Private title" not in _html(response) and "Sprint Board" not in _html(response)
     assert _count() == 1
+
+
+# --- 004 Email Invites: developers on the project ----------------------------------------------
+
+def test_developer_can_open_and_add_stories(client, project, owner, make_user, make_member, make_story, login_as):
+    sam, story = make_user(email="sam@example.edu", display_name="Sam Developer"), make_story(project, "Existing")
+    make_member(project, sam)
+    login_as(client, sam)
+    assert client.get(f"{_stories_url(project)}/{story.id}").status_code == 200
+    assert client.get(f"{_stories_url(project)}/new").status_code == 200
+    assert _post(client, project, title="From Sam").status_code == 302
+    added = db.session.query(Story).filter_by(title="From Sam").one()
+    assert added.creator_user_id == sam.id
+    login_as(client, owner)
+    assert "Sam Developer" in _html(client.get(f"{_stories_url(project)}/{added.id}"))
+
+
+def test_developer_on_another_project_cannot_reach_stories(
+    client, project, owner, make_user, make_project, make_member, make_story, login_as
+):
+    sam, story = make_user(email="sam@example.edu"), make_story(project)
+    make_member(make_project(owner, "Other"), sam)
+    login_as(client, sam)
+    for response in (
+        client.get(f"{_stories_url(project)}/{story.id}"),
+        client.get(f"{_stories_url(project)}/new"),
+        _post(client, project),
+    ):
+        assert response.status_code == 404
+    assert _count() == 1

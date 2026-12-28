@@ -120,7 +120,8 @@ app/
     └── projects/show.html        # CHANGE: people, invite form, pending invitations
 
 migrations/versions/
-└── 0004_create_project_people.py # NEW
+├── 0004_create_project_people.py # NEW
+└── 0005_add_member_welcome.py    # NEW: when each developer was welcomed
 
 scripts/
 └── authorize_invite_email.py     # NEW: one-time Google approval for the email account

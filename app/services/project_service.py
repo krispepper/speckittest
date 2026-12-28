@@ -7,12 +7,12 @@ import logging
 import re
 from dataclasses import dataclass, field
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import joinedload
 
 from app.extensions import db
-from app.models import Project
+from app.models import Project, ProjectMember
 from app.models.project import DESCRIPTION_MAX, NAME_MAX, SPRINT_LENGTH_MAX, SPRINT_LENGTH_MIN
 
 logger = logging.getLogger(__name__)
@@ -121,24 +121,30 @@ def create_project(
     return CreateResult(CreateStatus.CREATED, project_id=project_id)
 
 
-def list_owned_projects(user_id: int) -> list[Project]:
-    """Every project ``user_id`` owns, newest first (FR-009)."""
+def list_visible_projects(user_id: int) -> list[Project]:
+    """Every project ``user_id`` owns or is on, newest first, each once (004 FR-012)."""
     return list(
         db.session.scalars(
             select(Project)
-            .where(Project.owner_user_id == user_id)
+            .where(_visible_to(user_id))
             .order_by(Project.created_at.desc(), Project.id.desc())
         )
     )
 
 
-def get_visible_project(user_id: int, project_id: int) -> Project | None:
-    """The project, or None when it doesn't exist or ``user_id`` may not see it (FR-010).
+def _visible_to(user_id: int):
+    """The condition for projects ``user_id`` may see: the ones they own or are on as a developer."""
+    joined = select(ProjectMember.project_id).where(ProjectMember.user_id == user_id)
+    return or_(Project.owner_user_id == user_id, Project.id.in_(joined))
 
-    Only the owner can see a project for now. Developer and Administrator access belongs here later.
+
+def get_visible_project(user_id: int, project_id: int) -> Project | None:
+    """The project, or None when it doesn't exist or ``user_id`` may not see it.
+
+    Administrators can't see every project yet; that access belongs here later.
     """
     return db.session.scalar(
         select(Project)
         .options(joinedload(Project.owner))
-        .where(Project.id == project_id, Project.owner_user_id == user_id)
+        .where(Project.id == project_id, _visible_to(user_id))
     )

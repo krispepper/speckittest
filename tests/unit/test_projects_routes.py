@@ -162,13 +162,6 @@ def test_project_text_is_escaped(lead_client, lead, make_project):
     assert "<b>Test" not in html and "<script>" not in html
 
 
-def test_invite_placeholder_does_nothing(lead_client, lead, make_project):
-    html = _html(lead_client.get(f"/projects/{make_project(lead).id}"))
-    assert " disabled" in re.search(r"<button[^>]*>\s*Invite people", html).group(0)
-    assert "isn't available yet" in html
-    assert "<form" not in html and "<input" not in html
-
-
 # --- US2: projects are private to their owner --------------------------------------------------
 
 @pytest.mark.parametrize("roles", [(DEVELOPER,), (DEVELOPER, PROJECT_LEAD), (ADMINISTRATOR, DEVELOPER)])
@@ -289,3 +282,124 @@ def test_each_listed_title_opens_its_story(lead_client, lead, make_project, make
 def test_project_without_stories_says_so(lead_client, lead, make_project):
     html = _html(lead_client.get(f"/projects/{make_project(lead).id}"))
     assert "There are no stories yet." in html and "Add story" in html
+
+
+# --- 004 Email Invites: the people section -----------------------------------------------------
+
+def test_owner_sees_an_invite_form(lead_client, lead, make_project):
+    project = make_project(lead)
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    assert f'action="/projects/{project.id}/invitations"' in html and 'name="csrf_token"' in html
+    assert 'value=""' in _tag(html, "email") and "aria-invalid" not in _tag(html, "email")
+    assert "No developers yet." in html and "Pending invitations" not in html
+    assert "isn't available yet" not in html
+
+
+def test_owner_sees_people_and_pending_invitations(
+    lead_client, lead, make_user, make_project, make_member, make_invitation
+):
+    project, other = make_project(lead), make_project(lead, "Other")
+    make_member(project, make_user(email="sam@example.edu", display_name="<b>Sam</b>"))
+    make_member(other, make_user(email="elsewhere@example.edu", display_name="Elsewhere"))
+    invitation = make_invitation(project, "new@example.edu")
+    make_invitation(other, "hidden@example.edu")
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    assert "&lt;b&gt;Sam&lt;/b&gt;" in html and "<b>Sam" not in html and "sam@example.edu" in html
+    assert "Pending invitations" in html and "new@example.edu" in html
+    assert f'action="/projects/{project.id}/invitations/{invitation.id}/send"' in html
+    assert 'aria-label="Send again to new@example.edu"' in html
+    assert "No developers yet." not in html and "Elsewhere" not in html and "hidden@example.edu" not in html
+
+
+@pytest.fixture
+def sam(make_user):
+    return make_user(email="sam@example.edu", display_name="Sam Developer")
+
+
+def test_developer_sees_the_project_but_nothing_private(
+    client, lead, sam, make_user, make_project, make_member, make_invitation, make_story, login_as
+):
+    project = make_project(lead, description="Plan work")
+    make_member(project, sam)
+    make_member(project, make_user(email="amy@example.edu", display_name="Amy Developer"))
+    make_invitation(project, "new@example.edu")
+    make_story(project, "Log in")
+    login_as(client, sam)
+    welcome = _html(client.get(f"/projects/{project.id}"))
+    assert "@example.edu" not in welcome and "Pending" not in welcome
+    html = _html(client.get(f"/projects/{project.id}"))  # the welcome pop-up is shown only once
+    for text in ("Plan work", "Lee Lead", "Log in", "Add story", "Sam Developer", "Amy Developer"):
+        assert text in html
+    assert "@example.edu" not in html and "Pending" not in html
+    assert "<form" not in html and "<button" not in html and "<input" not in html
+
+
+def test_developer_on_another_project_sees_not_found(client, lead, sam, make_project, make_member, login_as):
+    project = make_project(lead)
+    make_member(make_project(lead, "Other"), sam)
+    login_as(client, sam)
+    hidden, missing = client.get(f"/projects/{project.id}"), client.get("/projects/999999")
+    assert hidden.status_code == 404 and hidden.data == missing.data
+
+
+def test_owner_can_cancel_and_remove_from_the_page(lead_client, lead, sam, make_project, make_member, make_invitation):
+    project = make_project(lead)
+    make_member(project, sam)
+    invitation = make_invitation(project, "new@example.edu")
+    html = _html(lead_client.get(f"/projects/{project.id}"))
+    assert f'action="/projects/{project.id}/invitations/{invitation.id}/cancel"' in html
+    assert 'aria-label="Cancel the invitation to new@example.edu"' in html
+    assert f'action="/projects/{project.id}/developers/{sam.id}/remove"' in html
+    assert 'aria-label="Remove Sam Developer from the project"' in html
+
+
+def _developers(html):
+    """The names listed under the Developers heading."""
+    section = re.search(r"<h3>Developers</h3>\s*<ul[^>]*>(.*?)</ul>", html, re.S).group(1)
+    return [re.sub(r"<.*", "", item, flags=re.S).strip() for item in re.findall(r"<li>(.*?)</li>", section, re.S)]
+
+
+def test_new_developer_is_welcomed_once_per_project(client, lead, sam, make_project, make_member, login_as):
+    first, second = make_project(lead, "<b>First</b>"), make_project(lead, "Second")
+    make_member(first, sam)
+    make_member(second, sam)
+    login_as(client, sam)
+    html = _html(client.get(f"/projects/{first.id}"))
+    popup = re.search(r"<dialog open[^>]*>(.*?)</dialog>", html, re.S).group(1)
+    assert "You're joining &lt;b&gt;First&lt;/b&gt;" in popup and "Lee Lead added you" in popup
+    assert '<form method="dialog">' in popup  # closes without JavaScript
+    assert "<dialog" not in _html(client.get(f"/projects/{first.id}"))
+    assert "<dialog" in _html(client.get(f"/projects/{second.id}"))
+
+
+def test_owner_is_not_welcomed_and_does_not_use_up_the_welcome(
+    app, lead_client, lead, sam, make_project, make_member, login_as
+):
+    project = make_project(lead)
+    make_member(project, sam)
+    assert "<dialog" not in _html(lead_client.get(f"/projects/{project.id}"))
+    sam_client = app.test_client()
+    login_as(sam_client, sam)
+    sam_client.head(f"/projects/{project.id}")  # not a visit
+    assert "<dialog" in _html(sam_client.get(f"/projects/{project.id}"))
+
+
+def test_page_still_opens_if_the_welcome_cannot_be_saved(
+    client, lead, sam, make_project, make_member, login_as, monkeypatch
+):
+    project = make_project(lead)
+    make_member(project, sam)
+    login_as(client, sam)
+
+    def boom():
+        raise SQLAlchemyError("db down")
+
+    monkeypatch.setattr(db.session, "commit", boom)
+    response = client.get(f"/projects/{project.id}")
+    assert response.status_code == 200 and "<dialog" not in _html(response)
+
+
+def test_owner_sees_who_joined_under_developers(lead_client, lead, sam, make_project, make_member):
+    project = make_project(lead)
+    make_member(project, sam)
+    assert _developers(_html(lead_client.get(f"/projects/{project.id}"))) == ["Sam Developer"]

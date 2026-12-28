@@ -366,7 +366,7 @@ def test_new_developer_is_welcomed_once_per_project(client, lead, sam, make_proj
     login_as(client, sam)
     html = _html(client.get(f"/projects/{first.id}"))
     popup = re.search(r"<dialog open[^>]*>(.*?)</dialog>", html, re.S).group(1)
-    assert "Welcome to &lt;b&gt;First&lt;/b&gt;" in popup and "Lee Lead added you" in popup
+    assert "You're joining &lt;b&gt;First&lt;/b&gt;" in popup and "Lee Lead added you" in popup
     assert '<form method="dialog">' in popup  # closes without JavaScript
     assert "<dialog" not in _html(client.get(f"/projects/{first.id}"))
     assert "<dialog" in _html(client.get(f"/projects/{second.id}"))

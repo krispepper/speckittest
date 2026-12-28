@@ -265,9 +265,27 @@ def test_joining_from_an_email_welcomes_them_and_lists_them(
     link = re.search(r"https://board\.example\.com(/projects/\d+)", fake_gmail.text()).group(1)
     assert _location(client.get(link)) == "/login"
     page = client.get(_location(callback(client))).get_data(as_text=True)
-    assert "<dialog open" in page and "Welcome to Sprint Board" in page
+    assert "<dialog open" in page and "You're joining Sprint Board" in page
 
     owner_page = owner_client.get(link).get_data(as_text=True)
     developers = re.search(r"<h3>Developers</h3>\s*<ul[^>]*>(.*?)</ul>", owner_page, re.S).group(1)
     assert "Sam Developer" in developers and "dev@example.edu" in developers
     assert "Pending invitations" not in owner_page
+
+
+def test_person_already_on_another_project_sees_the_popup_for_the_new_one(
+    app, client, fake_google, fake_gmail, make_user, make_project, make_member, login_as
+):
+    owner = make_user(email="lead@example.edu")
+    old, new = make_project(owner, "Old project"), make_project(owner, "New project")
+    sam = make_user(email="dev@example.edu", sub="google-sub-1")
+    make_member(old, sam)
+    login_as(client, sam)
+    client.get(f"/projects/{old.id}")  # already saw that project's pop-up
+    owner_client = app.test_client()
+    login_as(owner_client, owner)
+    owner_client.post(f"/projects/{new.id}/invitations", data={"email": sam.email})
+
+    page = client.get(f"/projects/{new.id}").get_data(as_text=True)  # still signed in, no new login
+    assert "<dialog open" in page and "You're joining New project" in page
+    assert "<dialog" not in client.get(f"/projects/{old.id}").get_data(as_text=True)

@@ -92,7 +92,7 @@ As a project owner, I want to cancel a pending invitation or remove a developer 
 - **Same person invited twice at once**: They are on the project, or have a pending invitation to it, only once, and get one email.
 - **Pending address invited again**: Treated as sending the invitation again.
 - **Sent again too soon**: If the last email to that address for that project went out less than a minute ago, no email is sent and the owner is told it was already sent.
-- **Daily limit reached**: No email is sent, the person is still added or the invitation still saved, and the owner is told to send it again the next day.
+- **Daily limit reached**: No email is sent, the person is still added or the invitation still saved, and the owner is told. A pending invitation can be sent again the next day; for someone already added, the owner is asked to share the project's link themselves.
 - **Address does not exist or the email bounces**: The invitation stays pending. Sprint Board does not detect this.
 - **Invited person signs in without using the link**: They are still added, because the invitation belongs to the address.
 - **Email forwarded to someone else**: The link alone gives no access; only signing in with the invited address does.

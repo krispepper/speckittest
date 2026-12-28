@@ -52,7 +52,7 @@ Any extra form fields, such as an owner ID, are ignored.
     and creation date in UTC;
   - an "Invite people" button that is disabled and labeled as not available yet. It is not inside a
     form and has no fields (FR-015);
-  - a link back to `/`;
+  - a link back to `/` (a breadcrumb since [feature 005](../../005-ui-pass/contracts/ui.md#each-page));
   - since feature 003, the project's stories: see the
     [003 contract](../../003-add-stories/contracts/http-routes.md#blueprint-projects-addition-to-get-projectsid).
 - **Anyone else, or no such project**: `404` with the standard not-found page, identical in both

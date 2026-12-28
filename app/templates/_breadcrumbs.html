@@ -1,0 +1,6 @@
+{# Links to the pages above this one, as (name, address) pairs. "Projects" always comes first. #}
+{% macro breadcrumbs(pages=()) -%}
+  <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Projects</a>
+    {%- for name, address in pages %}<a href="{{ address }}">{{ name }}</a>{% endfor -%}
+  </nav>
+{%- endmacro %}

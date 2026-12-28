@@ -67,6 +67,7 @@ specs/005-ui-pass/
 ├── contracts/
 │   └── ui.md            # Layout, components, colors and what each page shows
 ├── mockups/             # Pictures, and the stylesheet they were made with
+├── finished/            # Pictures of the finished pages
 ├── checklists/
 │   └── requirements.md
 └── tasks.md             # Created by /speckit-tasks

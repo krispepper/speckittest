@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.messages import message_text
 from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Story
+from tests.conftest import same_page
 
 VALID = {"title": "Log in", "description": "With Google", "points": "5"}
 
@@ -80,7 +81,7 @@ def test_form_shows_empty_fields(owner_client, project):
     assert [option for option in _options(html) if option[1]] == [("", True, "Not estimated")]
     assert "maxlength" not in html  # browsers would silently cut pasted text
     assert f'action="{_stories_url(project)}"' in html and f'href="/projects/{project.id}"' in html
-    assert re.search(r'<button type="submit">Add story</button>', html)
+    assert re.search(r'<button[^>]* type="submit">Add story</button>', html)
 
 
 def test_each_form_has_its_own_token(owner_client, project):
@@ -251,7 +252,7 @@ def test_other_peoples_stories_look_missing(client, project, make_user, make_sto
         client.post("/projects/999999/stories", data=VALID),
     ]
     for response in responses:
-        assert response.status_code == 404 and response.data == missing.data
+        assert response.status_code == 404 and same_page(response, missing)
     assert _count() == 1
 
 

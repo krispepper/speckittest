@@ -21,7 +21,8 @@ is required, and messages have stable keys that tests use.
 ### `GET /projects/<project_id>/stories/new`
 - **Response**: `200`, a form headed with the project's name that posts to
   `/projects/<project_id>/stories`. It has a CSRF token, a new hidden `form_token`, an "Add story"
-  button, a link back to the project, and these fields:
+  button, a link back to the project (a breadcrumb since [feature 005](../../005-ui-pass/contracts/ui.md#each-page)), and these
+  fields:
 
 | Field | Control | Hint shown |
 |---|---|---|

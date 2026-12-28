@@ -1,3 +1,7 @@
 {% macro points_text(points) -%}
   {% if points is none %}Not estimated{% else %}{{ points }} point{{ "" if points == 1 else "s" }}{% endif %}
 {%- endmacro %}
+
+{% macro points_label(points) -%}
+  <span class="points{% if points is none %} none{% endif %}">{{ points_text(points) }}</span>
+{%- endmacro %}

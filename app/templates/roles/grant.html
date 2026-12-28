@@ -1,14 +1,22 @@
 {% extends "base.html" %}
+{% from "_breadcrumbs.html" import breadcrumbs %}
 {% block title %}Grant Project Lead · Sprint Board{% endblock %}
+{% block width %}narrow{% endblock %}
 {% block content %}
-  <h1>Grant Project Lead</h1>
-  <p>Give the Project Lead role to someone who has already signed in once.
-     They will see it the next time they sign in.</p>
-  <form method="post" action="{{ url_for('roles.grant') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <label for="email">Email address</label>
-    <input id="email" name="email" type="email" required value="{{ email }}" autocomplete="off">
-    <button type="submit">Grant Project Lead</button>
-  </form>
-  <p><a href="/">Back to Sprint Board</a></p>
+  {{ breadcrumbs() }}
+  <div class="page-head">
+    <h1>Grant Project Lead</h1>
+  </div>
+  <section class="panel">
+    <form method="post" action="{{ url_for('roles.grant') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <div class="field">
+        <label for="email">Email address</label>
+        <p class="hint" id="email-hint">Give the Project Lead role to someone who has already signed in once.
+           They will see it the next time they sign in.</p>
+        <input id="email" name="email" type="email" required value="{{ email }}" autocomplete="off" aria-describedby="email-hint">
+      </div>
+      <button class="main-action" type="submit">Grant Project Lead</button>
+    </form>
+  </section>
 {% endblock %}

@@ -1,46 +1,47 @@
 {% extends "base.html" %}
+{% from "_breadcrumbs.html" import breadcrumbs %}
+{% from "_form.html" import describe %}
 {% block title %}Add story · Sprint Board{% endblock %}
-
-{% macro describe(field) -%}
-  aria-describedby="{{ field }}-hint{% if errors[field] %} {{ field }}-error{% endif %}"
-  {%- if errors[field] %} aria-invalid="true"{% endif %}
-{%- endmacro %}
-
+{% block width %}narrow{% endblock %}
 {% block content %}
-  <h1>Add story to {{ project_name }}</h1>
-  <form method="post" action="{{ url_for('stories.create', project_id=project_id) }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-    <input type="hidden" name="form_token" value="{{ form_token }}">
+  {{ breadcrumbs([(project_name, url_for('projects.show', project_id=project_id))]) }}
+  <div class="page-head">
+    <h1>Add story to {{ project_name }}</h1>
+  </div>
+  <section class="panel">
+    <form method="post" action="{{ url_for('stories.create', project_id=project_id) }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+      <input type="hidden" name="form_token" value="{{ form_token }}">
 
-    <div class="field">
-      <label for="title">Title</label>
-      <p class="hint" id="title-hint">Up to 200 characters</p>
-      {% if errors.title %}<p class="field-error" id="title-error">{{ errors.title }}</p>{% endif %}
-      <input id="title" name="title" type="text" required value="{{ values.title }}" autocomplete="off" {{ describe("title") }}>
-    </div>
+      <div class="field">
+        <label for="title">Title</label>
+        <p class="hint" id="title-hint">Up to 200 characters</p>
+        {% if errors.title %}<p class="field-error" id="title-error">{{ errors.title }}</p>{% endif %}
+        <input id="title" name="title" type="text" required value="{{ values.title }}" autocomplete="off" {{ describe("title", errors) }}>
+      </div>
 
-    <div class="field">
-      <label for="description">Description (optional)</label>
-      <p class="hint" id="description-hint">Up to 5,000 characters</p>
-      {% if errors.description %}<p class="field-error" id="description-error">{{ errors.description }}</p>{% endif %}
-      {# Browsers drop one newline straight after the opening tag, so keep the line break below. #}
-      <textarea id="description" name="description" rows="8" {{ describe("description") }}>
+      <div class="field">
+        <label for="description">Description (optional)</label>
+        <p class="hint" id="description-hint">Up to 5,000 characters</p>
+        {% if errors.description %}<p class="field-error" id="description-error">{{ errors.description }}</p>{% endif %}
+        {# Browsers drop one newline straight after the opening tag, so keep the line break below. #}
+        <textarea id="description" name="description" rows="8" {{ describe("description", errors) }}>
 {{ values.description }}</textarea>
-    </div>
+      </div>
 
-    <div class="field">
-      <label for="points">Points (optional)</label>
-      <p class="hint" id="points-hint">How big the story is compared with others</p>
-      {% if errors.points %}<p class="field-error" id="points-error">{{ errors.points }}</p>{% endif %}
-      <select id="points" name="points" {{ describe("points") }}>
-        <option value=""{% if values.points not in points_choices %} selected{% endif %}>Not estimated</option>
-        {% for choice in points_choices %}
-          <option value="{{ choice }}"{% if values.points == choice %} selected{% endif %}>{{ choice }}</option>
-        {% endfor %}
-      </select>
-    </div>
+      <div class="field">
+        <label for="points">Points (optional)</label>
+        <p class="hint" id="points-hint">How big the story is compared with others</p>
+        {% if errors.points %}<p class="field-error" id="points-error">{{ errors.points }}</p>{% endif %}
+        <select id="points" name="points" {{ describe("points", errors) }}>
+          <option value=""{% if values.points not in points_choices %} selected{% endif %}>Not estimated</option>
+          {% for choice in points_choices %}
+            <option value="{{ choice }}"{% if values.points == choice %} selected{% endif %}>{{ choice }}</option>
+          {% endfor %}
+        </select>
+      </div>
 
-    <button type="submit">Add story</button>
-  </form>
-  <p><a href="{{ url_for('projects.show', project_id=project_id) }}">Back to project</a></p>
+      <button class="main-action" type="submit">Add story</button>
+    </form>
+  </section>
 {% endblock %}

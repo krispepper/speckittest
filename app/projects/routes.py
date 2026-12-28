@@ -6,7 +6,7 @@ from app.guards import login_required, role_required
 from app.messages import flash_message, message_text
 from app.models import PROJECT_LEAD
 from app.projects import bp
-from app.services import project_page_service
+from app.services import people_service, project_page_service
 from app.services.project_service import CreateStatus, create_project
 from app.services.session_service import current_user_id
 
@@ -47,7 +47,10 @@ def create():
 @bp.get("/<int(max=2147483647):project_id>")
 @login_required
 def show(project_id):
+    welcome = request.method == "GET" and people_service.welcome(current_user_id(), project_id)
     page = project_page_service.load(current_user_id(), project_id)
     if page is None:
         abort(404)
-    return render_template("projects/show.html", page=page, invite_email="", invite_error=None)
+    return render_template(
+        "projects/show.html", page=page, invite_email="", invite_error=None, welcome=welcome
+    )

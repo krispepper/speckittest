@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
 from flask import current_app
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
@@ -316,6 +316,26 @@ def accept_invitations(user: User) -> list[int]:
             joined.append(project_id)
     db.session.flush()
     return joined
+
+
+def welcome(user_id: int, project_id: int) -> bool:
+    """Whether to welcome this developer: True only the first time they open the project (FR-015)."""
+    try:
+        first_time = db.session.execute(
+            update(ProjectMember)
+            .where(
+                ProjectMember.project_id == project_id,
+                ProjectMember.user_id == user_id,
+                ProjectMember.welcomed_at.is_(None),
+            )
+            .values(welcomed_at=datetime.now(timezone.utc))
+        ).rowcount
+        db.session.commit()
+    except SQLAlchemyError as exc:  # not worth failing the page for
+        db.session.rollback()
+        logger.error("welcome_failed user=%s project=%s error=%s", user_id, project_id, type(exc).__name__)
+        return False
+    return bool(first_time)
 
 
 # --- Lists -------------------------------------------------------------------------------------

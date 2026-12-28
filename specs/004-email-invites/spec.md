@@ -13,6 +13,7 @@
 ### Session 2026-12-28
 
 - Q: Who do the invitation emails come from? → A: One Gmail account used only by Sprint Board, which the team will create. Each email names the person who sent the invitation.
+- Q: What should people see when they join from an email? (added during implementation) → A: A pop-up welcoming them to the project, and they must be listed under Developers.
 - Q: Can an owner undo an invitation? → A: Yes. Owners can cancel pending invitations and remove developers from the project.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -48,6 +49,7 @@ As a person who has been invited, I want to go from the email to the project, cr
 1. **Given** a person with a pending invitation and no account, **When** they follow the link and sign in with a Google account that has the invited address, **Then** their account is created with the Developer role, they are added to the project and taken to its page, and the invitation is no longer pending.
 2. **Given** a person who has an account but is not logged in, **When** they follow the link in their email and sign in, **Then** they are taken to the project's page.
 3. **Given** anyone who follows the link, **When** they sign in with a different address from the invited one, **Then** they are not added and see the same "not found" message as for a project that does not exist.
+4. **Given** a person who was invited, with or without an account beforehand, **When** they open the project for the first time, **Then** a pop-up welcomes them to it, and they are listed under Developers for everyone who can view the project. The pop-up is not shown again.
 
 ---
 
@@ -134,6 +136,8 @@ As a project owner, I want to cancel a pending invitation or remove a developer 
 - **FR-012**: System MUST list the projects a user is on, as well as any they own, on their landing page, newest first, each project once.
 - **FR-013**: System MUST show the owner and the display names of the developers on the project page to everyone who can view it. The invite form, pending invitations, invited addresses, and the options to cancel or remove MUST be shown only to the owner. The form replaces the invite placeholder from feature 002 (FR-015).
 - **FR-014**: System MUST save project memberships and pending invitations durably so they remain available across logout, login, and session expiry.
+
+- **FR-015**: System MUST show a developer a pop-up the first time they open a project they were added to, naming the project and its owner. It MUST be easy to close and MUST NOT appear again unless they are removed and added again.
 
 ### Key Entities *(include if feature involves data)*
 

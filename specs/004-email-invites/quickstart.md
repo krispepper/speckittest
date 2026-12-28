@@ -32,7 +32,7 @@ to **only that account**, so nothing is created under another one.
 ## Setup
 
 ```bash
-flask --app app db upgrade      # adds the three tables (revision 0004)
+flask --app app db upgrade      # adds the three tables (revisions 0004 and 0005)
 ```
 
 ## Pre-merge checks
@@ -64,7 +64,7 @@ SESSION_COOKIE_SECURE=false flask --app app run --debug
 | 5 | Invite an empty value, `x`, `a,b@example.com`, A's own address, then B's again | Each explained next to the field; what was typed is kept; no email | US1-3, research R3 |
 | 6 | Choose "Send again" for C twice within a minute | The second is refused; still one invitation | US1-4, FR-008 |
 | 7 | Logged out, open the link in C's email and sign in as **B** | P1 opens, because B is on it; C is still pending | US2-2 |
-| 8 | Logged out, open the link again and sign in as **C** | C's account is created, P1 opens, and C is listed as a developer | US2-1, FR-009, FR-010 |
+| 8 | Logged out, open the link again and sign in as **C** | C's account is created, P1 opens with a welcome pop-up, and C is listed under Developers. Reloading doesn't show the pop-up again | US2-1, US2-4, FR-015, FR-009, FR-010 |
 | 9 | As **B**, open `/`, P1, and a story, then add a story | All work; no invite form, pending list, or email addresses are shown | US3-1 to US3-3 |
 | 10 | As **A**, invite an address that has never signed in, cancel it, then sign in with that address and open P1 | Not-found page | US4-1 |
 | 11 | As **A**, remove **B** while B has P1 open; B reloads | Not-found page for B; B's story is still listed with B as creator | US4-2, US4-3 |

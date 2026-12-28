@@ -76,6 +76,10 @@ Replaces the disabled invite placeholder.
 | Everyone who can view the project | developers' display names, or "No developers yet." The owner is already shown in the details above |
 | Owner only | invite form; each developer's email and a "Remove" button; "Pending invitations" with each address and "Send again" and "Cancel" buttons (omitted when there are none) |
 
+Names are listed under a **Developers** heading. The first time a developer opens the project with `GET`, the
+page also shows a welcome pop-up with the project's and owner's names and a "Get started" button that closes
+it (FR-015). It uses an HTML `<dialog>` and needs no JavaScript.
+
 Every button names the person or address for screen readers.
 
 ## Messages
@@ -106,6 +110,7 @@ Every button names the person or address for screen readers.
 | `invitation_saved`, `invitation_cancelled` | INFO | owner ID, project ID, invitation ID |
 | `invitation_accepted` | INFO | user ID, project ID |
 | `people_change_failed` | ERROR | owner ID, project ID, error type |
+| `welcome_failed` | ERROR | user ID, project ID, error type |
 
 Email events are in [email.md](./email.md#logging). Addresses, names, tokens and message text are never
 logged.

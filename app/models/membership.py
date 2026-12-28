@@ -29,6 +29,8 @@ class ProjectMember(db.Model):
     added_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+    # When they were shown the welcome pop-up. None: they haven't opened the project yet.
+    welcomed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class ProjectInvitation(db.Model):

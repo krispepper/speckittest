@@ -3,6 +3,14 @@
 {% set project = page.project %}
 {% block title %}{{ page.project.name }} · Sprint Board{% endblock %}
 {% block content %}
+  {% if welcome %}
+    {# Shown open and closed by its own form, so it needs no JavaScript. #}
+    <dialog open class="popup" aria-labelledby="welcome-title">
+      <h2 id="welcome-title">Welcome to {{ project.name }}</h2>
+      <p>{{ project.owner.display_name }} added you to this project as a developer. You can see its stories and add your own.</p>
+      <form method="dialog"><button type="submit" autofocus>Get started</button></form>
+    </dialog>
+  {% endif %}
   <h1>{{ project.name }}</h1>
   {% if project.description %}
     <p class="user-text">{{ project.description }}</p>
@@ -29,6 +37,7 @@
   <p><a href="{{ url_for('stories.new', project_id=project.id) }}">Add story</a></p>
 
   <h2>People</h2>
+  <h3>Developers</h3>
   {% if page.developers %}
     <ul class="people">
       {% for developer in page.developers %}

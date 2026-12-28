@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -246,3 +247,27 @@ def test_logging_out_forgets_the_project(client, fake_google, project):
         sess["next_project_id"] = remembered
     client.post("/logout")
     assert _location(callback(client)) == "/"
+
+
+@pytest.mark.parametrize("has_account", [False, True])
+def test_joining_from_an_email_welcomes_them_and_lists_them(
+    app, client, fake_google, fake_gmail, make_user, make_project, login_as, has_account
+):
+    """The whole path: invite, open the emailed link, sign in, and appear under Developers."""
+    owner = make_user(email="lead@example.edu")
+    project = make_project(owner, "Sprint Board")
+    if has_account:
+        make_user(email="dev@example.edu", sub="google-sub-1", display_name="Sam Developer")
+    owner_client = app.test_client()
+    login_as(owner_client, owner)
+    owner_client.post(f"/projects/{project.id}/invitations", data={"email": "dev@example.edu"})
+
+    link = re.search(r"https://board\.example\.com(/projects/\d+)", fake_gmail.text()).group(1)
+    assert _location(client.get(link)) == "/login"
+    page = client.get(_location(callback(client))).get_data(as_text=True)
+    assert "<dialog open" in page and "Welcome to Sprint Board" in page
+
+    owner_page = owner_client.get(link).get_data(as_text=True)
+    developers = re.search(r"<h3>Developers</h3>\s*<ul[^>]*>(.*?)</ul>", owner_page, re.S).group(1)
+    assert "Sam Developer" in developers and "dev@example.edu" in developers
+    assert "Pending invitations" not in owner_page

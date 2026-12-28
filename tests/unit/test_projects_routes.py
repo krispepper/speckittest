@@ -325,7 +325,9 @@ def test_developer_sees_the_project_but_nothing_private(
     make_invitation(project, "new@example.edu")
     make_story(project, "Log in")
     login_as(client, sam)
-    html = _html(client.get(f"/projects/{project.id}"))
+    welcome = _html(client.get(f"/projects/{project.id}"))
+    assert "@example.edu" not in welcome and "Pending" not in welcome
+    html = _html(client.get(f"/projects/{project.id}"))  # the welcome pop-up is shown only once
     for text in ("Plan work", "Lee Lead", "Log in", "Add story", "Sam Developer", "Amy Developer"):
         assert text in html
     assert "@example.edu" not in html and "Pending" not in html
@@ -349,3 +351,55 @@ def test_owner_can_cancel_and_remove_from_the_page(lead_client, lead, sam, make_
     assert 'aria-label="Cancel the invitation to new@example.edu"' in html
     assert f'action="/projects/{project.id}/developers/{sam.id}/remove"' in html
     assert 'aria-label="Remove Sam Developer from the project"' in html
+
+
+def _developers(html):
+    """The names listed under the Developers heading."""
+    section = re.search(r"<h3>Developers</h3>\s*<ul[^>]*>(.*?)</ul>", html, re.S).group(1)
+    return [re.sub(r"<.*", "", item, flags=re.S).strip() for item in re.findall(r"<li>(.*?)</li>", section, re.S)]
+
+
+def test_new_developer_is_welcomed_once_per_project(client, lead, sam, make_project, make_member, login_as):
+    first, second = make_project(lead, "<b>First</b>"), make_project(lead, "Second")
+    make_member(first, sam)
+    make_member(second, sam)
+    login_as(client, sam)
+    html = _html(client.get(f"/projects/{first.id}"))
+    popup = re.search(r"<dialog open[^>]*>(.*?)</dialog>", html, re.S).group(1)
+    assert "Welcome to &lt;b&gt;First&lt;/b&gt;" in popup and "Lee Lead added you" in popup
+    assert '<form method="dialog">' in popup  # closes without JavaScript
+    assert "<dialog" not in _html(client.get(f"/projects/{first.id}"))
+    assert "<dialog" in _html(client.get(f"/projects/{second.id}"))
+
+
+def test_owner_is_not_welcomed_and_does_not_use_up_the_welcome(
+    app, lead_client, lead, sam, make_project, make_member, login_as
+):
+    project = make_project(lead)
+    make_member(project, sam)
+    assert "<dialog" not in _html(lead_client.get(f"/projects/{project.id}"))
+    sam_client = app.test_client()
+    login_as(sam_client, sam)
+    sam_client.head(f"/projects/{project.id}")  # not a visit
+    assert "<dialog" in _html(sam_client.get(f"/projects/{project.id}"))
+
+
+def test_page_still_opens_if_the_welcome_cannot_be_saved(
+    client, lead, sam, make_project, make_member, login_as, monkeypatch
+):
+    project = make_project(lead)
+    make_member(project, sam)
+    login_as(client, sam)
+
+    def boom():
+        raise SQLAlchemyError("db down")
+
+    monkeypatch.setattr(db.session, "commit", boom)
+    response = client.get(f"/projects/{project.id}")
+    assert response.status_code == 200 and "<dialog" not in _html(response)
+
+
+def test_owner_sees_who_joined_under_developers(lead_client, lead, sam, make_project, make_member):
+    project = make_project(lead)
+    make_member(project, sam)
+    assert _developers(_html(lead_client.get(f"/projects/{project.id}"))) == ["Sam Developer"]

@@ -8,7 +8,19 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 
 from app.extensions import db
-from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Project, Role, RoleAssignment, Story, User
+from app.models import (
+    ADMINISTRATOR,
+    DEVELOPER,
+    PROJECT_LEAD,
+    InvitationEmail,
+    Project,
+    ProjectInvitation,
+    ProjectMember,
+    Role,
+    RoleAssignment,
+    Story,
+    User,
+)
 
 
 def _user(sub="s1", email="a@example.edu"):
@@ -226,6 +238,82 @@ def test_deleting_what_a_story_belongs_to_is_restricted(make_user, make_project,
     with pytest.raises(IntegrityError):
         db.session.execute(text(f"DELETE FROM {table} WHERE id = :id"), {"id": row_id})
         db.session.commit()
+
+
+def _people_rows(project, user):
+    now, owner_id = datetime.now(timezone.utc), project.owner_user_id
+    return {
+        "member": ProjectMember(project_id=project.id, user_id=user.id, added_by_user_id=owner_id),
+        "invitation": ProjectInvitation(project_id=project.id, email="new@example.edu", invited_by_user_id=owner_id),
+        "email": InvitationEmail(
+            project_id=project.id, sender_user_id=owner_id, email="new@example.edu", claimed_at=now
+        ),
+    }
+
+
+def test_people_rows_are_saved_with_defaults(make_user, make_project):
+    project, user = make_project(make_user()), make_user(email="dev@example.edu")
+    db.session.add_all(_people_rows(project, user).values())
+    db.session.commit()
+    assert db.session.query(ProjectMember).one().added_at is not None
+    assert db.session.query(ProjectInvitation).one().created_at is not None
+
+
+@pytest.mark.parametrize("kind", ["member", "invitation"])
+def test_people_rows_are_unique_per_project(make_user, make_project, kind):
+    owner, user = make_user(), make_user(email="dev@example.edu")
+    first, second = make_project(owner, "First"), make_project(owner, "Second")
+    db.session.add_all([_people_rows(first, user)[kind], _people_rows(second, user)[kind]])
+    db.session.commit()
+    duplicate = _people_rows(first, user)[kind]
+    db.session.expunge_all()
+    db.session.add(duplicate)
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+
+
+@pytest.mark.parametrize(
+    "kind,field",
+    [
+        ("member", "added_by_user_id"),
+        ("invitation", "project_id"), ("invitation", "email"), ("invitation", "invited_by_user_id"),
+        ("email", "project_id"), ("email", "sender_user_id"), ("email", "email"), ("email", "claimed_at"),
+    ],
+)
+def test_people_rows_need_every_field(make_user, make_project, kind, field):
+    row = _people_rows(make_project(make_user()), make_user(email="dev@example.edu"))[kind]
+    setattr(row, field, None)
+    db.session.add(row)
+    with pytest.raises(IntegrityError):
+        db.session.commit()
+
+
+def _delete(table, row_id):
+    db.session.execute(text(f"DELETE FROM {table} WHERE id = :id"), {"id": row_id})
+    db.session.commit()
+
+
+def test_deleting_a_project_or_member_deletes_their_rows(make_user, make_project):
+    project, user = make_project(make_user()), make_user(email="dev@example.edu")
+    db.session.add_all(_people_rows(project, user).values())
+    db.session.commit()
+    project_id = project.id
+    _delete("users", user.id)
+    assert db.session.query(ProjectMember).count() == 0
+    _delete("projects", project_id)
+    assert db.session.query(ProjectInvitation).count() == db.session.query(InvitationEmail).count() == 0
+
+
+@pytest.mark.parametrize("kind,field", [("member", "added_by_user_id"), ("invitation", "invited_by_user_id")])
+def test_deleting_who_added_someone_is_restricted(make_user, make_project, kind, field):
+    project, user = make_project(make_user()), make_user(email="dev@example.edu")
+    helper = make_user(email="helper@example.edu")
+    row = _people_rows(project, user)[kind]
+    setattr(row, field, helper.id)
+    db.session.add(row)
+    db.session.commit()
+    with pytest.raises(IntegrityError):
+        _delete("users", helper.id)
 
 
 def test_migration_matches_models(app):

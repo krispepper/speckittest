@@ -76,3 +76,25 @@ def test_create_app_refuses_to_start_without_config(monkeypatch):
         monkeypatch.delenv(key, raising=False)
     with pytest.raises(ConfigError):
         create_app()
+
+
+EMAIL_SETTINGS = {
+    "INVITE_EMAIL_ADDRESS": "board@example.com",
+    "INVITE_GOOGLE_CLIENT_ID": "invite-id",
+    "INVITE_GOOGLE_CLIENT_SECRET": "invite-secret",
+    "INVITE_GOOGLE_REFRESH_TOKEN": "invite-token",
+    "APP_BASE_URL": "https://board.example.com",
+}
+
+
+def test_email_settings_are_trimmed():
+    config = load_config({**VALID_ENV, **{name: f" {value} " for name, value in EMAIL_SETTINGS.items()}})
+    assert {name: config[name] for name in EMAIL_SETTINGS} == EMAIL_SETTINGS
+    assert load_config({**VALID_ENV, "APP_BASE_URL": "https://x.example/"})["APP_BASE_URL"] == "https://x.example"
+
+
+@pytest.mark.parametrize("missing", [*EMAIL_SETTINGS, None])
+def test_app_starts_without_email_settings(missing):
+    given = {name: value for name, value in EMAIL_SETTINGS.items() if missing and name != missing}
+    config = load_config({**VALID_ENV, **given})
+    assert config[missing or "APP_BASE_URL"] == ""

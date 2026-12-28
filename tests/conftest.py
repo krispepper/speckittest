@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import base64
+import json
+import socket
 import uuid
 from datetime import datetime, timezone
+from email import message_from_bytes, policy
 
 import pytest
+import requests
 from flask import redirect
 from flask_migrate import downgrade, upgrade
 from sqlalchemy import event
@@ -21,11 +26,29 @@ from app.models import (
     GRANTED_VIA_LEAD_LIST,
     PROJECT_LEAD,
     Project,
+    ProjectInvitation,
+    ProjectMember,
     Role,
     RoleAssignment,
     Story,
     User,
 )
+
+LOCAL_HOSTS = ("127.0.0.1", "::1", "localhost")
+
+
+@pytest.fixture(autouse=True)
+def no_internet(monkeypatch):
+    """No test may reach Google or any other real service; only this machine is allowed."""
+    real_connect = socket.socket.connect
+
+    def connect(self, address):
+        if isinstance(address, tuple) and address[0] not in LOCAL_HOSTS:
+            raise AssertionError(f"test tried to connect to {address[0]}")
+        return real_connect(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+
 
 FAKE_ACCESS_TOKEN = "ya29.fake-access-token-SECRET"
 FAKE_ID_TOKEN = "eyJhbGciOi.fake-id-token-SECRET"
@@ -177,6 +200,78 @@ def make_project(app):
         return project
 
     return _make_project
+
+
+@pytest.fixture
+def make_member(app):
+    def _make_member(project, user):
+        db.session.add(
+            ProjectMember(project_id=project.id, user_id=user.id, added_by_user_id=project.owner_user_id)
+        )
+        db.session.commit()
+
+    return _make_member
+
+
+@pytest.fixture
+def make_invitation(app):
+    def _make_invitation(project, email, created_at=None):
+        invitation = ProjectInvitation(
+            project_id=project.id, email=email, invited_by_user_id=project.owner_user_id
+        )
+        if created_at is not None:
+            invitation.created_at = created_at
+        db.session.add(invitation)
+        db.session.commit()
+        return invitation
+
+    return _make_invitation
+
+
+class FakeGmail:
+    """Stands in for both Google requests made by mail_service."""
+
+    SETTINGS = {
+        "INVITE_EMAIL_ADDRESS": "board@example.com",
+        "INVITE_GOOGLE_CLIENT_ID": "invite-client-id",
+        "INVITE_GOOGLE_CLIENT_SECRET": "invite-client-SECRET",
+        "INVITE_GOOGLE_REFRESH_TOKEN": "invite-refresh-SECRET",
+        "APP_BASE_URL": "https://board.example.com",
+    }
+    ACCESS_TOKEN = "invite-access-SECRET"
+
+    def __init__(self):
+        self.requests = []  # (url, keyword arguments)
+        self.messages = []  # parsed emails that Google accepted
+        self.token_answer = (200, {"access_token": self.ACCESS_TOKEN})
+        self.send_answer = (200, {"id": "1"})  # either answer may be an exception instead
+        self.before_send = lambda: None
+
+    def post(self, url, **kwargs):
+        self.requests.append((url, kwargs))
+        sending = "gmail" in url
+        if sending:
+            self.before_send()
+        answer = self.send_answer if sending else self.token_answer
+        if isinstance(answer, Exception):
+            raise answer
+        response = requests.Response()
+        response.status_code = answer[0]
+        response._content = answer[1] if isinstance(answer[1], bytes) else json.dumps(answer[1]).encode()
+        if sending and answer[0] == 200:
+            raw = base64.urlsafe_b64decode(kwargs["json"]["raw"])
+            self.messages.append(message_from_bytes(raw, policy=policy.default))
+        return response
+
+
+@pytest.fixture
+def fake_gmail(app, monkeypatch):
+    from app.services import mail_service
+
+    fake = FakeGmail()
+    app.config.update(fake.SETTINGS)
+    monkeypatch.setattr(mail_service.requests, "post", fake.post)
+    return fake
 
 
 @pytest.fixture

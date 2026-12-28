@@ -57,6 +57,50 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "Choose points from the list, or leave the story not estimated.",
         "error",
     ),
+    # Inviting people. The three field errors are shown next to the field, not flashed.
+    "invite_added": ("They're on the project now, and we've emailed them a link.", "success"),
+    "invite_sent": (
+        "Invitation sent. They'll join when they sign in with that address.",
+        "success",
+    ),
+    "invite_added_not_emailed": (
+        "They're on the project now, but we couldn't email them. Please send them the "
+        "project's link yourself.",
+        "info",
+    ),
+    "invite_not_emailed": (
+        "The invitation is saved, but we couldn't send the email. Please choose Send again "
+        "in a minute.",
+        "error",
+    ),
+    "invite_too_soon": (
+        "We emailed that address less than a minute ago. Please wait before sending again.",
+        "info",
+    ),
+    "invite_daily_limit": (
+        "The invitation is saved, but you've reached today's limit of 50 emails. Please "
+        "send it again tomorrow.",
+        "error",
+    ),
+    "invite_save_failed": ("We couldn't save the invitation. Please try again.", "error"),
+    "invite_email_invalid": ("Enter a valid email address.", "error"),
+    "invite_self": (
+        "That's your own address. You're already on this project as its owner.",
+        "error",
+    ),
+    "invite_already_member": ("That person is already on this project.", "error"),
+    "invitation_cancelled": ("Invitation cancelled.", "success"),
+    "invitation_gone": (
+        "That invitation is no longer pending. If the person has already joined, you can "
+        "remove them from the project.",
+        "info",
+    ),
+    "developer_removed": ("Removed from the project. Their stories are still here.", "success"),
+    "developer_gone": ("That person isn't on the project.", "info"),
+    "people_change_failed": (
+        "Something went wrong and nothing was changed. Please try again.",
+        "error",
+    ),
 }
 
 

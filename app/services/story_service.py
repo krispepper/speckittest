@@ -88,7 +88,7 @@ def create_story(
         "points": _POINTS_BY_TEXT.get(points),
     }
     try:
-        # Everyone who can see a project may add stories to it. That stops being true once
+        # Everyone who can see a project, its owner or a developer on it, may add stories. That stops being true once
         # Administrators can see every project: creating will then need its own check (research R3).
         if get_visible_project(user_id, project_id) is None:
             return CreateResult(CreateStatus.NOT_FOUND)

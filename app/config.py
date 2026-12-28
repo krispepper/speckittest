@@ -18,6 +18,16 @@ REQUIRED_VARIABLES = (
     "GOOGLE_CLIENT_SECRET",
 )
 
+# Needed to email invitations. Without them the app still runs and reports emails as not sent
+# (specs/004-email-invites/contracts/email.md).
+EMAIL_VARIABLES = (
+    "INVITE_EMAIL_ADDRESS",
+    "INVITE_GOOGLE_CLIENT_ID",
+    "INVITE_GOOGLE_CLIENT_SECRET",
+    "INVITE_GOOGLE_REFRESH_TOKEN",
+    "APP_BASE_URL",
+)
+
 SESSION_LIFETIME = timedelta(days=7)
 
 
@@ -83,6 +93,8 @@ def load_config(environ: Mapping[str, str] | None = None) -> dict:
         "WTF_CSRF_TIME_LIMIT": None,  # tokens last as long as the session (002 research R4)
         "LOG_LEVEL": (env.get("LOG_LEVEL") or "INFO").strip().upper(),
     }
+    config.update({name: (env.get(name) or "").strip() for name in EMAIL_VARIABLES})
+    config["APP_BASE_URL"] = config["APP_BASE_URL"].rstrip("/")
     config.update(session_settings(_as_bool(env.get("SESSION_COOKIE_SECURE"), True)))
     return config
 
@@ -100,6 +112,11 @@ class TestConfig:
     GOOGLE_CLIENT_SECRET = "test-client-secret"
     PROJECT_LEAD_EMAILS = ""
     ADMIN_EMAILS = ""
+    INVITE_EMAIL_ADDRESS = ""
+    INVITE_GOOGLE_CLIENT_ID = ""
+    INVITE_GOOGLE_CLIENT_SECRET = ""
+    INVITE_GOOGLE_REFRESH_TOKEN = ""
+    APP_BASE_URL = ""
     LOG_LEVEL = "DEBUG"
     WTF_CSRF_ENABLED = False
     WTF_CSRF_TIME_LIMIT = None

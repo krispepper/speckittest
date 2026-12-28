@@ -5,7 +5,7 @@ import pytest
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 
 from app.extensions import db
-from app.models import Project
+from app.models import ADMINISTRATOR, Project
 from app.services import project_service
 from app.services.project_service import (
     CreateStatus,
@@ -187,3 +187,15 @@ def test_only_the_owner_can_see_a_project(owner, make_user, make_project):
     assert get_visible_project(owner.id, project.id) == project
     assert get_visible_project(make_user(email="other@example.edu").id, project.id) is None
     assert get_visible_project(owner.id, project.id + 1) is None
+
+
+def test_developers_on_a_project_can_see_it(owner, make_user, make_project, make_member, make_invitation):
+    project, other = make_project(owner), make_project(owner, "Other")
+    developer, elsewhere = make_user(email="dev@example.edu"), make_user(email="else@example.edu")
+    admin, pending = make_user(email="a@example.edu", roles=(ADMINISTRATOR,)), make_user(email="p@example.edu")
+    make_member(project, developer)
+    make_member(other, elsewhere)
+    make_invitation(project, pending.email)
+    assert get_visible_project(developer.id, project.id) == project
+    for user in (elsewhere, admin, pending):
+        assert get_visible_project(user.id, project.id) is None

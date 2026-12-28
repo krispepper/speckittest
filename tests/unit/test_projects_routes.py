@@ -9,6 +9,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.messages import message_text
 from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Project
+from tests.conftest import same_page
 
 VALID = {"name": "Sprint Board", "description": "Plan work", "sprint_length_weeks": "2"}
 
@@ -170,7 +171,7 @@ def test_other_peoples_projects_look_missing(client, lead, make_user, make_proje
     login_as(client, make_user(email="other@example.edu", roles=roles))
     hidden, missing = client.get(f"/projects/{project.id}"), client.get(f"/projects/{project.id + 1}")
     assert hidden.status_code == missing.status_code == 404
-    assert hidden.data == missing.data
+    assert same_page(hidden, missing)
 
 
 @pytest.mark.parametrize("project_id", ["abc", "0", "-1", "2147483648", "9" * 30])
@@ -248,7 +249,7 @@ def test_project_page_lists_its_stories_newest_first(lead_client, lead, make_pro
 
 def test_project_page_links_to_the_story_form(lead_client, lead, make_project, make_story):
     project = make_project(lead)
-    link = f'<a href="/projects/{project.id}/stories/new">Add story</a>'
+    link = f'href="/projects/{project.id}/stories/new">Add story</a>'
     assert link in _html(lead_client.get(f"/projects/{project.id}"))
     make_story(project)
     assert link in _html(lead_client.get(f"/projects/{project.id}"))
@@ -331,7 +332,8 @@ def test_developer_sees_the_project_but_nothing_private(
     for text in ("Plan work", "Lee Lead", "Log in", "Add story", "Sam Developer", "Amy Developer"):
         assert text in html
     assert "@example.edu" not in html and "Pending" not in html
-    assert "<form" not in html and "<button" not in html and "<input" not in html
+    main = html[html.index("<main"):html.index("</main>")]  # the top bar has a sign-out form
+    assert "<form" not in main and "<button" not in main and "<input" not in main
 
 
 def test_developer_on_another_project_sees_not_found(client, lead, sam, make_project, make_member, login_as):
@@ -339,7 +341,7 @@ def test_developer_on_another_project_sees_not_found(client, lead, sam, make_pro
     make_member(make_project(lead, "Other"), sam)
     login_as(client, sam)
     hidden, missing = client.get(f"/projects/{project.id}"), client.get("/projects/999999")
-    assert hidden.status_code == 404 and hidden.data == missing.data
+    assert hidden.status_code == 404 and same_page(hidden, missing)
 
 
 def test_owner_can_cancel_and_remove_from_the_page(lead_client, lead, sam, make_project, make_member, make_invitation):
@@ -356,7 +358,8 @@ def test_owner_can_cancel_and_remove_from_the_page(lead_client, lead, sam, make_
 def _developers(html):
     """The names listed under the Developers heading."""
     section = re.search(r"<h3>Developers</h3>\s*<ul[^>]*>(.*?)</ul>", html, re.S).group(1)
-    return [re.sub(r"<.*", "", item, flags=re.S).strip() for item in re.findall(r"<li>(.*?)</li>", section, re.S)]
+    return [re.search(r'class="person">([^<]*)', item).group(1).strip()
+            for item in re.findall(r"<li>(.*?)</li>", section, re.S)]
 
 
 def test_new_developer_is_welcomed_once_per_project(client, lead, sam, make_project, make_member, login_as):
@@ -403,3 +406,36 @@ def test_owner_sees_who_joined_under_developers(lead_client, lead, sam, make_pro
     project = make_project(lead)
     make_member(project, sam)
     assert _developers(_html(lead_client.get(f"/projects/{project.id}"))) == ["Sam Developer"]
+
+
+# --- 005 UI Pass -------------------------------------------------------------------------------
+
+def _classes(html, text):
+    """The classes of the link or button showing ``text``."""
+    return (re.search(rf'<(?:a|button)\b([^>]*)>\s*{re.escape(text)}\s*</', html).group(1).partition('class="')[2]
+            .partition('"')[0].split())
+
+
+@pytest.mark.parametrize("viewer", ["owner", "developer"])
+def test_project_page_layout(client, lead, sam, make_project, make_member, make_invitation, make_story, login_as, viewer):
+    project = make_project(lead)
+    make_member(project, sam)
+    make_invitation(project, "new@example.edu")
+    make_story(project, "Sized", points=5)
+    make_story(project, "Unsized")
+    login_as(client, lead if viewer == "owner" else sam)
+    client.get(f"/projects/{project.id}")  # the pop-up has a main action of its own
+    html = _html(client.get(f"/projects/{project.id}"))
+    assert re.findall(r"<h2>(.*?)</h2>", html) == ["Stories", "Details", "People"]
+    assert html.count("main-action\"") == 1 and "main-action" in _classes(html, "Add story")
+    assert '<span class="points">5 points</span>' in html
+    assert '<span class="points none">Not estimated</span>' in html
+    if viewer == "owner":
+        assert "danger" in _classes(html, "Remove") and "danger" in _classes(html, "Cancel")
+        assert _classes(html, "Send again") == _classes(html, "Send invitation") == []
+
+
+def test_empty_messages_are_inside_their_panels(lead_client, lead, make_project):
+    html = _html(lead_client.get(f"/projects/{make_project(lead).id}"))
+    stories, _, people = (section.partition("</section>")[0] for section in html.split("<h2>")[1:])
+    assert "There are no stories yet." in stories and "No developers yet." in people

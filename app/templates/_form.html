@@ -1,0 +1,5 @@
+{# Links a field to its hint and error. Takes the errors because imported macros can't see page variables. #}
+{% macro describe(field, errors) -%}
+  aria-describedby="{{ field }}-hint{% if errors[field] %} {{ field }}-error{% endif %}"
+  {%- if errors[field] %} aria-invalid="true"{% endif %}
+{%- endmacro %}

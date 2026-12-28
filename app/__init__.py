@@ -13,7 +13,12 @@ from flask_wtf.csrf import CSRFError
 from app.config import load_config
 from app.extensions import csrf, db, init_oauth, migrate
 from app.messages import flash_message
-from app.services.session_service import SessionStatus, end_session, validate_session
+from app.services.session_service import (
+    SessionStatus,
+    current_display_name,
+    end_session,
+    validate_session,
+)
 
 MIGRATIONS_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "migrations")
 
@@ -58,6 +63,13 @@ def create_app(config: Mapping | type | None = None) -> Flask:
     app.register_blueprint(people_bp)
 
     _register_error_handlers(app)
+
+    @app.context_processor
+    def signed_in_name():
+        """For the top bar. Error pages belong to no route, so this can't be passed by one (005 research R3)."""
+        valid = validate_session() is SessionStatus.VALID
+        return {"signed_in_name": current_display_name() if valid else None}
+
     return app
 
 

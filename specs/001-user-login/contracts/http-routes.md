@@ -59,7 +59,8 @@ Every failure row is logged at WARNING or ERROR with a reason code and never log
   - the user's `display_name`;
   - **every** role in `session["roles"]` by its display label (`session["role_labels"]`, read from the `roles` table at login) (for example "Developer",
     "Project Lead", "Administrator"), with no duplicates (FR-006, SC-002);
-  - a logout button (a POST form with a CSRF token);
+  - a logout button (a POST form with a CSRF token); since [feature 005](../../005-ui-pass/contracts/ui.md#every-page) it is in the top bar
+    of every page, including error pages;
   - a link to `/roles/grant`, only if `lead` is in the session roles (not for `admin` alone).
 - Unauthenticated, expired, or role-less session: `302` → `/login` (with flash `session_expired`
   when the session has expired).

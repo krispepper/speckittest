@@ -8,6 +8,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.extensions import db
 from app.messages import message_text
 from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, InvitationEmail, ProjectInvitation, ProjectMember, Story
+from tests.conftest import same_page
 
 
 @pytest.fixture
@@ -196,7 +197,7 @@ def test_everyone_else_sees_not_found(fake_gmail, client, project, make_user, pa
     for path in paths:
         for project_id in (project.id, 999999, 2147483648):
             response = client.post(f"/projects/{project_id}/{path}", data={"email": "x@example.edu"})
-            assert response.status_code == 404 and response.data == missing.data
+            assert response.status_code == 404 and same_page(response, missing)
     assert _nothing_changed() and fake_gmail.requests == []
 
 

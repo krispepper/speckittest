@@ -8,7 +8,7 @@ from app.extensions import db
 from app.messages import message_text
 from app.models import RoleAssignment, User
 from app.services.auth_service import LoginResult, LoginStatus
-from tests.conftest import FAKE_ACCESS_TOKEN, FAKE_ID_TOKEN, FakeGoogle
+from tests.conftest import FAKE_ACCESS_TOKEN, FAKE_ID_TOKEN, FakeGoogle, same_page
 
 SESSION_KEYS = {"user_id", "display_name", "roles", "role_labels", "login_at"}
 
@@ -228,7 +228,7 @@ def test_signing_in_with_another_address_shows_not_found(client, fake_google, pr
     client.get(f"/projects/{project.id}")
     response = client.get(_location(callback(client)))
     missing = client.get("/projects/999999")
-    assert response.status_code == missing.status_code == 404 and response.data == missing.data
+    assert response.status_code == missing.status_code == 404 and same_page(response, missing)
 
 
 def test_other_pages_and_posts_still_lead_to_the_landing_page(client, fake_google, project):

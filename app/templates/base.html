@@ -5,25 +5,23 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}Sprint Board{% endblock %}</title>
   <style>
-    body { font-family: system-ui, sans-serif; max-width: 40rem; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
-    .flash { padding: .75rem 1rem; border-radius: .375rem; margin-bottom: 1rem; }
-    .flash-info { background: #eef4ff; } .flash-success { background: #e9f8ef; } .flash-error { background: #fdecec; }
-    .field { margin-bottom: 1.25rem; }
-    .field label { display: block; font-weight: 600; }
-    .field input, .field textarea, .field select { font: inherit; padding: .5rem; width: 100%; box-sizing: border-box; }
-    .hint { color: #555; font-size: .9rem; margin: .125rem 0 .25rem; }
-    .field-error { color: #a61b1b; margin: .125rem 0 .25rem; }
-    h1, dd, li { overflow-wrap: anywhere; }
-    .user-text { white-space: pre-wrap; overflow-wrap: anywhere; }
-    .inline { display: inline; } .inline button { padding: .125rem .5rem; font-size: .9rem; }
-    .people li { margin-bottom: .5rem; }
-    .popup { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: 1; box-sizing: border-box; width: min(26rem, calc(100% - 2rem)); padding: 1.5rem; border: 0; border-radius: .5rem; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .45); overflow-wrap: anywhere; }
-    .popup h2 { margin-top: 0; }
-    button, .button { font: inherit; padding: .5rem 1rem; cursor: pointer; }
+{% include "_styles.css" %}
   </style>
 </head>
 <body>
-  <main>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">Sprint Board</a>
+      {% if signed_in_name %}
+        <span class="account">{{ signed_in_name }}</span>
+        <form method="post" action="{{ url_for('auth.logout') }}">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+          <button type="submit">Sign out</button>
+        </form>
+      {% endif %}
+    </div>
+  </header>
+  <main class="{% block width %}{% endblock %}">
     {% with messages = get_flashed_messages(with_categories=true) %}
       {% if messages %}
         <div role="status" aria-live="polite">

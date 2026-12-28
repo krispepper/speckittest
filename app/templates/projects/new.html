@@ -1,44 +1,45 @@
 {% extends "base.html" %}
+{% from "_breadcrumbs.html" import breadcrumbs %}
+{% from "_form.html" import describe %}
 {% block title %}Create project · Sprint Board{% endblock %}
-
-{% macro describe(field) -%}
-  aria-describedby="{{ field }}-hint{% if errors[field] %} {{ field }}-error{% endif %}"
-  {%- if errors[field] %} aria-invalid="true"{% endif %}
-{%- endmacro %}
-
+{% block width %}narrow{% endblock %}
 {% block content %}
-  <h1>Create project</h1>
-  <form method="post" action="{{ url_for('projects.create') }}">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  {{ breadcrumbs() }}
+  <div class="page-head">
+    <h1>Create project</h1>
+  </div>
+  <section class="panel">
+    <form method="post" action="{{ url_for('projects.create') }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-    <div class="field">
-      <label for="name">Name</label>
-      <p class="hint" id="name-hint">Up to 100 characters</p>
-      {% if errors.name %}
-        <p class="field-error" id="name-error">{{ errors.name }}
-          {% if existing_project_id %}<a href="{{ url_for('projects.show', project_id=existing_project_id) }}">Open the existing project</a>{% endif %}
-        </p>
-      {% endif %}
-      <input id="name" name="name" type="text" required value="{{ values.name }}" autocomplete="off" {{ describe("name") }}>
-    </div>
+      <div class="field">
+        <label for="name">Name</label>
+        <p class="hint" id="name-hint">Up to 100 characters</p>
+        {% if errors.name %}
+          <p class="field-error" id="name-error">{{ errors.name }}
+            {% if existing_project_id %}<a href="{{ url_for('projects.show', project_id=existing_project_id) }}">Open the existing project</a>{% endif %}
+          </p>
+        {% endif %}
+        <input id="name" name="name" type="text" required value="{{ values.name }}" autocomplete="off" {{ describe("name", errors) }}>
+      </div>
 
-    <div class="field">
-      <label for="description">Description (optional)</label>
-      <p class="hint" id="description-hint">Up to 1,000 characters</p>
-      {% if errors.description %}<p class="field-error" id="description-error">{{ errors.description }}</p>{% endif %}
-      {# Browsers drop one newline straight after the opening tag, so keep the line break below. #}
-      <textarea id="description" name="description" rows="5" {{ describe("description") }}>
+      <div class="field">
+        <label for="description">Description (optional)</label>
+        <p class="hint" id="description-hint">Up to 1,000 characters</p>
+        {% if errors.description %}<p class="field-error" id="description-error">{{ errors.description }}</p>{% endif %}
+        {# Browsers drop one newline straight after the opening tag, so keep the line break below. #}
+        <textarea id="description" name="description" rows="5" {{ describe("description", errors) }}>
 {{ values.description }}</textarea>
-    </div>
+      </div>
 
-    <div class="field">
-      <label for="sprint_length_weeks">Sprint length</label>
-      <p class="hint" id="sprint_length_weeks-hint">Whole weeks, from 1 to 52</p>
-      {% if errors.sprint_length_weeks %}<p class="field-error" id="sprint_length_weeks-error">{{ errors.sprint_length_weeks }}</p>{% endif %}
-      <input id="sprint_length_weeks" name="sprint_length_weeks" type="number" min="1" max="52" step="1" required value="{{ values.sprint_length_weeks }}" {{ describe("sprint_length_weeks") }}>
-    </div>
+      <div class="field">
+        <label for="sprint_length_weeks">Sprint length</label>
+        <p class="hint" id="sprint_length_weeks-hint">Whole weeks, from 1 to 52</p>
+        {% if errors.sprint_length_weeks %}<p class="field-error" id="sprint_length_weeks-error">{{ errors.sprint_length_weeks }}</p>{% endif %}
+        <input id="sprint_length_weeks" name="sprint_length_weeks" type="number" min="1" max="52" step="1" required value="{{ values.sprint_length_weeks }}" {{ describe("sprint_length_weeks", errors) }}>
+      </div>
 
-    <button type="submit">Create project</button>
-  </form>
-  <p><a href="/">Back to Sprint Board</a></p>
+      <button class="main-action" type="submit">Create project</button>
+    </form>
+  </section>
 {% endblock %}

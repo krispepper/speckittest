@@ -164,3 +164,16 @@ def test_project_lead_who_only_joined_projects(client, make_user, make_project, 
     login_as(client, lead)
     page = _home(client)
     assert ">Joined</a>" in page and CREATE_LINK in page and LEAD_EMPTY not in page
+
+
+# --- 005 UI Pass -------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("roles,main_actions", [((DEVELOPER, PROJECT_LEAD), 1), ((DEVELOPER,), 0)])
+def test_landing_page_layout(client, make_user, make_project, login_as, roles, main_actions):
+    user = make_user(roles=roles)
+    make_project(user)
+    login_as(client, user)
+    page = _home(client)
+    assert re.findall(r"<h2>(.*?)</h2>", page) == ["Your projects", "Your roles"]
+    assert page.count('main-action"') == main_actions == page.count('main-action" ' + CREATE_LINK)
+    assert page.count('action="/logout"') == 1

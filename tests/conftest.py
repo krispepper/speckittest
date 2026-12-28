@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import socket
 import uuid
 from datetime import datetime, timezone
@@ -105,6 +106,12 @@ def client(app):
 @pytest.fixture
 def db_session(app):
     return db.session
+
+
+def same_page(first, second) -> bool:
+    """Whether two pages are identical apart from the CSRF token, which contains the time (005 research R4)."""
+    token = re.compile(rb'name="csrf_token" value="[^"]*"')
+    return token.sub(b"", first.data) == token.sub(b"", second.data)
 
 
 class FakeGoogle:

@@ -1,3 +1,4 @@
+import re
 from datetime import datetime, timedelta, timezone
 
 from app.messages import message_text
@@ -78,3 +79,52 @@ def test_project_lead_sees_create_project_link(client, make_user, login_as):
     login_as(client, make_user(roles=(DEVELOPER, PROJECT_LEAD)))
     page = _home(client)
     assert CREATE_LINK in page and "Create project" in page
+
+
+LEAD_EMPTY = "You don't have any projects yet."
+
+
+def test_projects_are_listed_newest_first(client, make_user, make_project, login_as):
+    lead = make_user(roles=(DEVELOPER, PROJECT_LEAD))
+    now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+    old = make_project(lead, "Old", created_at=now)
+    new = make_project(lead, "New", created_at=now + timedelta(hours=1))
+    make_project(make_user(email="other@example.edu"), "Someone else's")
+    login_as(client, lead)
+    page = _home(client)
+    assert re.findall(r'<a href="/projects/(\d+)">([^<]+)</a>', page) == [(str(new.id), "New"), (str(old.id), "Old")]
+    assert CREATE_LINK in page and LEAD_EMPTY not in page
+    assert "Someone else's" not in page
+
+
+def test_project_lead_without_projects(client, make_user, login_as):
+    login_as(client, make_user(roles=(DEVELOPER, PROJECT_LEAD)))
+    page = _home(client)
+    assert LEAD_EMPTY in page and CREATE_LINK in page
+
+
+def test_owner_without_lead_sees_projects_but_no_create_link(client, make_user, make_project, login_as):
+    former_lead = make_user(roles=(DEVELOPER,))
+    make_project(former_lead, "Still mine")
+    login_as(client, former_lead)
+    page = _home(client)
+    assert "Still mine" in page and CREATE_LINK not in page
+
+
+def test_project_names_are_escaped(client, make_user, make_project, login_as):
+    lead = make_user(roles=(DEVELOPER, PROJECT_LEAD))
+    make_project(lead, "<b>Bold</b>")
+    login_as(client, lead)
+    page = _home(client)
+    assert "&lt;b&gt;Bold&lt;/b&gt;" in page and "<b>Bold" not in page
+
+
+def test_created_project_is_listed_after_logging_out_and_in(client, make_user, login_as):
+    lead = make_user(roles=(DEVELOPER, PROJECT_LEAD))
+    login_as(client, lead)
+    client.post("/projects", data={"name": "Keeps", "sprint_length_weeks": "2"})
+    assert ">Keeps</a>" in _home(client)
+    client.post("/logout")
+    assert client.get("/").status_code == 302
+    login_as(client, lead)
+    assert ">Keeps</a>" in _home(client)

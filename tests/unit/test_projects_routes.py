@@ -7,7 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.extensions import db
 from app.messages import message_text
-from app.models import DEVELOPER, PROJECT_LEAD, Project
+from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD, Project
 
 VALID = {"name": "Sprint Board", "description": "Plan work", "sprint_length_weeks": "2"}
 
@@ -166,3 +166,26 @@ def test_invite_placeholder_does_nothing(lead_client, lead, make_project):
     assert " disabled" in re.search(r"<button[^>]*>\s*Invite people", html).group(0)
     assert "isn't available yet" in html
     assert "<form" not in html and "<input" not in html
+
+
+# --- US2: projects are private to their owner --------------------------------------------------
+
+@pytest.mark.parametrize("roles", [(DEVELOPER,), (DEVELOPER, PROJECT_LEAD), (ADMINISTRATOR, DEVELOPER)])
+def test_other_peoples_projects_look_missing(client, lead, make_user, make_project, login_as, roles):
+    project = make_project(lead)
+    login_as(client, make_user(email="other@example.edu", roles=roles))
+    hidden, missing = client.get(f"/projects/{project.id}"), client.get(f"/projects/{project.id + 1}")
+    assert hidden.status_code == missing.status_code == 404
+    assert hidden.data == missing.data
+
+
+@pytest.mark.parametrize("project_id", ["abc", "0", "-1", "2147483648", "9" * 30])
+def test_impossible_ids_are_not_found(lead_client, project_id):
+    assert lead_client.get(f"/projects/{project_id}").status_code == 404
+
+
+def test_owner_without_lead_can_still_open_their_project(client, make_user, make_project, login_as):
+    former_lead = make_user(roles=(DEVELOPER,))
+    project = make_project(former_lead)
+    login_as(client, former_lead)
+    assert client.get(f"/projects/{project.id}").status_code == 200

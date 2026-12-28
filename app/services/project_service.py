@@ -121,6 +121,17 @@ def create_project(
     return CreateResult(CreateStatus.CREATED, project_id=project_id)
 
 
+def list_owned_projects(user_id: int) -> list[Project]:
+    """Every project ``user_id`` owns, newest first (FR-009)."""
+    return list(
+        db.session.scalars(
+            select(Project)
+            .where(Project.owner_user_id == user_id)
+            .order_by(Project.created_at.desc(), Project.id.desc())
+        )
+    )
+
+
 def get_visible_project(user_id: int, project_id: int) -> Project | None:
     """The project, or None when it doesn't exist or ``user_id`` may not see it (FR-010).
 

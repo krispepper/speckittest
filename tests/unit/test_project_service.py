@@ -1,4 +1,5 @@
 import logging
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
@@ -6,7 +7,12 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from app.extensions import db
 from app.models import Project
 from app.services import project_service
-from app.services.project_service import CreateStatus, create_project
+from app.services.project_service import (
+    CreateStatus,
+    create_project,
+    get_visible_project,
+    list_owned_projects,
+)
 
 
 @pytest.fixture
@@ -158,3 +164,26 @@ def test_creation_is_logged_without_project_text(owner, caplog):
         result = _create(owner, "Secret name", "Secret description")
     assert f"project_created user={owner.id} project={result.project_id}" in caplog.text
     assert "Secret" not in caplog.text
+
+
+# --- finding projects --------------------------------------------------------------------------
+
+def test_owned_projects_are_newest_first(owner, make_user, make_project):
+    now = datetime(2026, 12, 28, tzinfo=timezone.utc)
+    middle = make_project(owner, "Middle", created_at=now)
+    tied = make_project(owner, "Tied with middle", created_at=now)
+    oldest = make_project(owner, "Oldest", created_at=now - timedelta(days=1))
+    newest = make_project(owner, "Newest", created_at=now + timedelta(days=1))
+    make_project(make_user(email="other@example.edu"), "Not mine")
+    assert list_owned_projects(owner.id) == [newest, tied, middle, oldest]
+
+
+def test_no_owned_projects(owner):
+    assert list_owned_projects(owner.id) == []
+
+
+def test_only_the_owner_can_see_a_project(owner, make_user, make_project):
+    project = make_project(owner)
+    assert get_visible_project(owner.id, project.id) == project
+    assert get_visible_project(make_user(email="other@example.edu").id, project.id) is None
+    assert get_visible_project(owner.id, project.id + 1) is None

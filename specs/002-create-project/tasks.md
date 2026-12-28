@@ -124,12 +124,12 @@ quickstart.md scenarios 12, 13, 15 and 16.
 
 ### Tests for User Story 3 ⚠️ (write first)
 
-- [ ] T025 [P] [US3] Add access cases to `tests/unit/test_projects_routes.py`: a Developer, and an Administrator without `lead`, get 403 from `GET /projects/new` and `POST /projects`, and no project is saved; someone granted `lead` after logging in still gets 403 until their next login; a visitor who isn't logged in is redirected to `/login` from the form and from a project page; a POST after the 7-day session ends saves nothing and shows `session_expired`; with `csrf_app`, a Project Lead's POST without a token returns 400 and saves nothing. These should pass already, because T016 builds the guards in; confirm the 403 cases fail if `@role_required` is temporarily removed
-- [ ] T026 [P] [US3] Add cases to `tests/unit/test_dashboard_routes.py`: a Developer, and an Administrator without `lead`, who own no projects see "You're not on any projects yet." and no "Create project" link. The message cases must fail before T027; the missing-link checks should pass already, because T019 shows the link only to Project Leads
+- [X] T025 [P] [US3] Add access cases to `tests/unit/test_projects_routes.py`: a Developer, and an Administrator without `lead`, get 403 from `GET /projects/new` and `POST /projects`, and no project is saved; someone granted `lead` after logging in still gets 403 until their next login; a visitor who isn't logged in is redirected to `/login` from the form and from a project page; a POST after the 7-day session ends saves nothing and shows `session_expired`; with `csrf_app`, a Project Lead's POST without a token returns 400 and saves nothing. These should pass already, because T016 builds the guards in; confirm the 403 cases fail if `@role_required` is temporarily removed
+- [X] T026 [P] [US3] Add cases to `tests/unit/test_dashboard_routes.py`: a Developer, and an Administrator without `lead`, who own no projects see "You're not on any projects yet." and no "Create project" link. The message cases must fail before T027; the missing-link checks should pass already, because T019 shows the link only to Project Leads
 
 ### Implementation for User Story 3
 
-- [ ] T027 [US3] In `app/templates/dashboard/index.html`, show the "Your projects" section to every user, with "You're not on any projects yet." for users without `lead` who own none (FR-009). Now that the page covers more than roles, change its browser title to "Home · Sprint Board" and the "Back to your roles" link in `app/templates/roles/grant.html` to "Back to Sprint Board". The feature 001 dashboard tests must still pass
+- [X] T027 [US3] In `app/templates/dashboard/index.html`, show the "Your projects" section to every user, with "You're not on any projects yet." for users without `lead` who own none (FR-009). Now that the page covers more than roles, change its browser title to "Home · Sprint Board" and the "Back to your roles" link in `app/templates/roles/grant.html` to "Back to Sprint Board". The feature 001 dashboard tests must still pass
 
 **Checkpoint**: All three stories work
 

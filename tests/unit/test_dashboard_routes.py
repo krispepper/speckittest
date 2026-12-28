@@ -1,6 +1,8 @@
 import re
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from app.messages import message_text
 from app.models import ADMINISTRATOR, DEVELOPER, PROJECT_LEAD
 
@@ -128,3 +130,16 @@ def test_created_project_is_listed_after_logging_out_and_in(client, make_user, l
     assert client.get("/").status_code == 302
     login_as(client, lead)
     assert ">Keeps</a>" in _home(client)
+
+
+@pytest.mark.parametrize("roles", [(DEVELOPER,), (ADMINISTRATOR, DEVELOPER)])
+def test_users_without_lead_or_projects(client, make_user, login_as, roles):
+    login_as(client, make_user(roles=roles))
+    page = _home(client)
+    assert "You're not on any projects yet." in page
+    assert CREATE_LINK not in page and LEAD_EMPTY not in page
+
+
+def test_page_title_covers_more_than_roles(client, make_user, login_as):
+    login_as(client, make_user())
+    assert "<title>Home · Sprint Board</title>" in _home(client)

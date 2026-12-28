@@ -1,5 +1,5 @@
 import re
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from flask import url_for
@@ -189,3 +189,44 @@ def test_owner_without_lead_can_still_open_their_project(client, make_user, make
     project = make_project(former_lead)
     login_as(client, former_lead)
     assert client.get(f"/projects/{project.id}").status_code == 200
+
+
+# --- US3: only Project Leads can create --------------------------------------------------------
+
+@pytest.mark.parametrize("roles", [(DEVELOPER,), (ADMINISTRATOR, DEVELOPER)])
+def test_users_without_lead_cannot_create(client, make_user, login_as, roles):
+    login_as(client, make_user(roles=roles))
+    assert client.get("/projects/new").status_code == 403
+    assert _post(client).status_code == 403
+    assert db.session.query(Project).count() == 0
+
+
+def test_role_granted_after_login_needs_a_new_login(client, make_user, login_as):
+    user = make_user(roles=(DEVELOPER, PROJECT_LEAD))
+    login_as(client, user, roles=[DEVELOPER])  # the session was started before the grant
+    assert client.get("/projects/new").status_code == 403
+    login_as(client, user)
+    assert client.get("/projects/new").status_code == 200
+
+
+def test_anonymous_is_redirected_to_login(client, lead, make_project):
+    project = make_project(lead, "Private name")
+    for response in (client.get("/projects/new"), client.get(f"/projects/{project.id}"), _post(client)):
+        assert response.status_code == 302 and response.headers["Location"].endswith("/login")
+        assert "Private name" not in _html(response)
+    assert db.session.query(Project).count() == 1
+
+
+def test_expired_session_saves_nothing(client, lead, login_as):
+    login_as(client, lead, login_at=datetime.now(timezone.utc) - timedelta(days=7, seconds=1))
+    response = _post(client)
+    assert response.status_code == 302 and response.headers["Location"].endswith("/login")
+    assert message_text("session_expired") in _html(client.get("/login"))
+    assert db.session.query(Project).count() == 0
+
+
+def test_post_without_csrf_token_is_rejected(csrf_app, lead, login_as):
+    client = csrf_app.test_client()
+    login_as(client, lead)
+    assert _post(client).status_code == 400
+    assert db.session.query(Project).count() == 0

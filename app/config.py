@@ -80,6 +80,7 @@ def load_config(environ: Mapping[str, str] | None = None) -> dict:
         "GOOGLE_CLIENT_SECRET": env["GOOGLE_CLIENT_SECRET"].strip(),
         "PROJECT_LEAD_EMAILS": env.get("PROJECT_LEAD_EMAILS", ""),
         "ADMIN_EMAILS": env.get("ADMIN_EMAILS", ""),
+        "WTF_CSRF_TIME_LIMIT": None,  # tokens last as long as the session (002 research R4)
         "LOG_LEVEL": (env.get("LOG_LEVEL") or "INFO").strip().upper(),
     }
     config.update(session_settings(_as_bool(env.get("SESSION_COOKIE_SECURE"), True)))
@@ -101,6 +102,7 @@ class TestConfig:
     ADMIN_EMAILS = ""
     LOG_LEVEL = "DEBUG"
     WTF_CSRF_ENABLED = False
+    WTF_CSRF_TIME_LIMIT = None
     SERVER_NAME = "localhost"
     PERMANENT_SESSION_LIFETIME = SESSION_LIFETIME
     SESSION_REFRESH_EACH_REQUEST = False

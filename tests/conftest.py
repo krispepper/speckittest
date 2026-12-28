@@ -19,6 +19,7 @@ from app.models import (
     GRANTED_VIA_DEFAULT,
     GRANTED_VIA_LEAD_LIST,
     PROJECT_LEAD,
+    Project,
     Role,
     RoleAssignment,
     User,
@@ -155,6 +156,25 @@ def make_user(app):
         return user
 
     return _make_user
+
+
+@pytest.fixture
+def make_project(app):
+    def _make_project(owner, name="Sprint Board", description=None, sprint_length_weeks=2, created_at=None):
+        project = Project(
+            owner_user_id=owner.id,
+            name=name,
+            name_key=name.casefold(),
+            description=description,
+            sprint_length_weeks=sprint_length_weeks,
+        )
+        if created_at is not None:
+            project.created_at = created_at
+        db.session.add(project)
+        db.session.commit()
+        return project
+
+    return _make_project
 
 
 @pytest.fixture

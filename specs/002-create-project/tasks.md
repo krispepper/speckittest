@@ -33,7 +33,7 @@ implementing, except where a task says otherwise.
 
 **Purpose**: Start from a known-good state
 
-- [ ] T001 On `feat/002-create-project`, created from `main` after the plan pull request merges, install `requirements-dev.txt` in a Python 3.12 virtual environment and run `pytest` to confirm the feature 001 tests pass before any change. No new dependencies are added (research R11)
+- [X] T001 On `feat/002-create-project`, created from `main` after the plan pull request merges, install `requirements-dev.txt` in a Python 3.12 virtual environment and run `pytest` to confirm the feature 001 tests pass before any change. No new dependencies are added (research R11)
 
 ---
 
@@ -45,18 +45,18 @@ implementing, except where a task says otherwise.
 
 ### Tests (write first; they must fail)
 
-- [ ] T002 [P] Add project cases to `tests/unit/test_models.py`: saving a valid project works; the database rejects values that break data-model.md `Project.owner_user_id` (missing owner; deleting a user who owns a project), `Project.name` (empty) and `Project.sprint_length_weeks` (0, 53, NULL); the same data-model.md `Project.name_key` is rejected for one owner and accepted for two. The existing drift check covers the new table automatically
-- [ ] T003 [P] Write `tests/unit/test_csrf.py` using `csrf_app` and freezegun for all three rows of the Contract's "Changes to feature 001 behavior", using the existing `/roles/grant` form: a form submitted two hours after opening with a valid session is accepted; a POST with no session redirects to `/login` with `session_expired`; a POST with a valid session and no token returns 400. Also check that a POST whose session passed 7 days while its cookie is still present redirects to `/login` with `session_expired`
-- [ ] T004 [P] Add a case to `tests/unit/test_config.py`: `load_config` sets `WTF_CSRF_TIME_LIMIT` to `None`
+- [X] T002 [P] Add project cases to `tests/unit/test_models.py`: saving a valid project works; the database rejects values that break data-model.md `Project.owner_user_id` (missing owner; deleting a user who owns a project), `Project.name` (empty) and `Project.sprint_length_weeks` (0, 53, NULL); the same data-model.md `Project.name_key` is rejected for one owner and accepted for two. The existing drift check covers the new table automatically
+- [X] T003 [P] Write `tests/unit/test_csrf.py` using `csrf_app` and freezegun for all three rows of the Contract's "Changes to feature 001 behavior", using the existing `/roles/grant` form: a form submitted two hours after opening with a valid session is accepted; a POST with no session redirects to `/login` with `session_expired`; a POST with a valid session and no token returns 400. Also check that a POST whose session passed 7 days while its cookie is still present redirects to `/login` with `session_expired`
+- [X] T004 [P] Add a case to `tests/unit/test_config.py`: `load_config` sets `WTF_CSRF_TIME_LIMIT` to `None`
 
 ### Implementation
 
-- [ ] T005 Create `app/models/project.py` with the `Project` model: data-model.md `Project.id`, `Project.owner_user_id`, `Project.name`, `Project.name_key`, `Project.description`, `Project.sprint_length_weeks` and `Project.created_at`, the three named constraints in data-model.md "Table constraints", and an `owner` relationship to `User`. Export `Project` from `app/models/__init__.py`
-- [ ] T006 Create `migrations/versions/0002_create_projects.py` (`down_revision = "0001"`), matching the T005 model exactly for data-model.md `Project.owner_user_id`, `Project.name`, `Project.name_key`, `Project.description`, `Project.sprint_length_weeks` and `Project.created_at`; `downgrade` drops the table. Do not edit revision `0001`. T002 and the drift check must pass
-- [ ] T007 [P] Set `WTF_CSRF_TIME_LIMIT = None` in both `load_config` and `TestConfig` in `app/config.py` (research R4)
-- [ ] T008 Change the `CSRFError` handler in `app/__init__.py`: when `validate_session()` is not `VALID`, call `end_session()`, flash `session_expired` and redirect to `auth.login`; otherwise keep the 400 page. Keep the existing log line (research R4). T003 must pass once T007 is also done
-- [ ] T009 [P] Add the message keys from the Contract to `app/messages.py`: `project_created`, `project_save_failed`, `project_name_required`, `project_name_too_long`, `project_name_taken`, `project_description_too_long` and `project_sprint_length_invalid`. Each field message says how to fix the problem and states the limit where there is one
-- [ ] T010 Add a `make_project(owner, name=..., description=None, sprint_length_weeks=2, created_at=None)` fixture to `tests/conftest.py` that inserts a `Project` directly (after T005)
+- [X] T005 Create `app/models/project.py` with the `Project` model: data-model.md `Project.id`, `Project.owner_user_id`, `Project.name`, `Project.name_key`, `Project.description`, `Project.sprint_length_weeks` and `Project.created_at`, the three named constraints in data-model.md "Table constraints", and an `owner` relationship to `User`. Export `Project` from `app/models/__init__.py`
+- [X] T006 Create `migrations/versions/0002_create_projects.py` (`down_revision = "0001"`), matching the T005 model exactly for data-model.md `Project.owner_user_id`, `Project.name`, `Project.name_key`, `Project.description`, `Project.sprint_length_weeks` and `Project.created_at`; `downgrade` drops the table. Do not edit revision `0001`. T002 and the drift check must pass
+- [X] T007 [P] Set `WTF_CSRF_TIME_LIMIT = None` in both `load_config` and `TestConfig` in `app/config.py` (research R4)
+- [X] T008 Change the `CSRFError` handler in `app/__init__.py`: when `validate_session()` is not `VALID`, call `end_session()`, flash `session_expired` and redirect to `auth.login`; otherwise keep the 400 page. Keep the existing log line (research R4). T003 must pass once T007 is also done
+- [X] T009 [P] Add the message keys from the Contract to `app/messages.py`: `project_created`, `project_save_failed`, `project_name_required`, `project_name_too_long`, `project_name_taken`, `project_description_too_long` and `project_sprint_length_invalid`. Each field message says how to fix the problem and states the limit where there is one
+- [X] T010 Add a `make_project(owner, name=..., description=None, sprint_length_weeks=2, created_at=None)` fixture to `tests/conftest.py` that inserts a `Project` directly (after T005)
 
 **Checkpoint**: `pytest` passes, the migration upgrades and downgrades, and existing forms handle
 expired sessions properly

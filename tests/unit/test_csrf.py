@@ -1,0 +1,76 @@
+"""CSRF handling shared by every form (002 research R4), checked on the existing grant form."""
+
+import re
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from freezegun import freeze_time
+
+from app.messages import message_text
+from app.models import DEVELOPER, PROJECT_LEAD
+
+
+@pytest.fixture
+def csrf_client(csrf_app):
+    return csrf_app.test_client()
+
+
+@pytest.fixture
+def lead(make_user):
+    return make_user(email="lead@example.edu", roles=(DEVELOPER, PROJECT_LEAD))
+
+
+def _token(client):
+    page = client.get("/roles/grant").get_data(as_text=True)
+    return re.search(r'name="csrf_token" value="([^"]+)"', page).group(1)
+
+
+def _submit(client, token=None):
+    data = {"email": "not-an-email"}
+    if token:
+        data["csrf_token"] = token
+    return client.post("/roles/grant", data=data)
+
+
+def _assert_sent_to_login_as_expired(client, response):
+    assert response.status_code == 302 and response.headers["Location"].endswith("/login")
+    with client.session_transaction() as sess:
+        assert "user_id" not in sess
+    assert message_text("session_expired") in client.get("/login").get_data(as_text=True)
+
+
+def test_form_open_for_two_hours_is_accepted(csrf_client, lead, login_as):
+    login_as(csrf_client, lead)
+    token = _token(csrf_client)
+    with freeze_time(datetime.now(timezone.utc) + timedelta(hours=2)):
+        response = _submit(csrf_client, token)
+    assert response.status_code == 200
+    assert message_text("grant_invalid_email") in response.get_data(as_text=True)
+
+
+def test_post_without_a_session_goes_to_login(csrf_client):
+    _assert_sent_to_login_as_expired(csrf_client, _submit(csrf_client))
+
+
+def test_post_after_login_expired_without_token_goes_to_login(csrf_client, lead, login_as):
+    login_as(csrf_client, lead, login_at=datetime.now(timezone.utc) - timedelta(days=7, seconds=1))
+    _assert_sent_to_login_as_expired(csrf_client, _submit(csrf_client))
+
+
+def test_post_after_login_expired_with_valid_token_goes_to_login(csrf_client, lead, login_as):
+    login_as(csrf_client, lead, login_at=datetime.now(timezone.utc) - timedelta(days=6, hours=23))
+    token = _token(csrf_client)
+    with freeze_time(datetime.now(timezone.utc) + timedelta(hours=2)):
+        response = _submit(csrf_client, token)
+        _assert_sent_to_login_as_expired(csrf_client, response)
+
+
+def test_valid_session_without_token_is_still_rejected(csrf_client, lead, login_as):
+    login_as(csrf_client, lead)
+    assert _submit(csrf_client).status_code == 400
+
+
+def test_valid_session_with_forged_token_is_still_rejected(csrf_client, lead, login_as):
+    login_as(csrf_client, lead)
+    _token(csrf_client)
+    assert _submit(csrf_client, "forged").status_code == 400

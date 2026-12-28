@@ -1,5 +1,6 @@
 """Models (the "M" in MVC). Data access only; business rules live in app/services."""
 
+from app.models.project import Project
 from app.models.role import (
     ADMINISTRATOR,
     DEVELOPER,
@@ -21,6 +22,7 @@ __all__ = [
     "GRANTED_VIA_GRANTED",
     "GRANTED_VIA_LEAD_LIST",
     "PROJECT_LEAD",
+    "Project",
     "Role",
     "RoleAssignment",
     "User",

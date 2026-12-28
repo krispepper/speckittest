@@ -29,6 +29,20 @@ MESSAGES: dict[str, tuple[str, str]] = {
         "success",
     ),
     "grant_failed": ("Something went wrong granting the role. Please try again.", "error"),
+    "project_created": ("Project created.", "success"),
+    "project_save_failed": ("We couldn't save your project. Please try again.", "error"),
+    # Shown next to the form field, not flashed.
+    "project_name_required": ("Enter a project name.", "error"),
+    "project_name_too_long": ("Shorten the name to 100 characters or fewer.", "error"),
+    "project_name_taken": (
+        "You already have a project with this name. Choose a different name.",
+        "error",
+    ),
+    "project_description_too_long": (
+        "Shorten the description to 1,000 characters or fewer.",
+        "error",
+    ),
+    "project_sprint_length_invalid": ("Enter a whole number of weeks from 1 to 52.", "error"),
 }
 
 

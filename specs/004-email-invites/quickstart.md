@@ -26,7 +26,8 @@ to **only that account**, so nothing is created under another one.
 
 - A working feature 003 setup: see the [003 quickstart](../003-add-stories/quickstart.md).
 - Google accounts: **A** owns project P1; **B** has signed in before; **C** and **D** never
-  have. D is used only in scenario 10; without a fourth account, run scenario 10 before scenario 4, using C.
+  have. D is used only in scenario 10. Without a fourth account, skip it; automated tests cover the same
+  case.
 
 ## Setup
 
